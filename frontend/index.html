@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MCP Dashboard - Widget Board</title>
-  <link rel="stylesheet" href="/assets/styles.css?v=20261209-memory-v2">
+  <link rel="stylesheet" href="/assets/styles.css?v=20261209-ux">
 </head>
 <body>
   <main class="layout">
@@ -14,10 +14,13 @@
         <p id="dashboardPidText">PID: n/d</p>
       </div>
       <div class="topbar-actions">
+        <button id="vaultPill" class="vault-pill" type="button">Vault…</button>
         <button id="killAllBtn" class="btn-danger">Kill 'em All</button>
         <button id="refreshAllBtn">Aggiorna Tutto</button>
       </div>
     </header>
+
+    <div id="globalNotices" class="global-notices" aria-live="polite"></div>
 
     <section id="widgetGrid" class="widget-grid"></section>
 
@@ -366,8 +369,8 @@
     </section>
   </main>
 
-  <script src="/assets/app.js?v=20261209-memory-v2"></script>
-  <script src="/assets/sql-connections.js?v=20261209-memory-v2"></script>
+  <script src="/assets/app.js?v=20261209-ux"></script>
+  <script src="/assets/sql-connections.js?v=20261209-ux"></script>
 </body>
 </html>
 

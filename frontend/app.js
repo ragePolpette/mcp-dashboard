@@ -7,6 +7,8 @@ const settingsPanel = document.getElementById("settingsPanel");
 const saveSettingsBtn = document.getElementById("saveSettingsBtn");
 const closeSettingsBtn = document.getElementById("closeSettingsBtn");
 const settingsFlash = document.getElementById("settingsFlash");
+const globalNotices = document.getElementById("globalNotices");
+const vaultPill = document.getElementById("vaultPill");
 const settingsServicesTabBtn = document.getElementById("settingsServicesTabBtn");
 const tabDbTargetsBtn = document.getElementById("tabDbTargetsBtn");
 const tabRepositoriesBtn = document.getElementById("tabRepositoriesBtn");
@@ -552,12 +554,19 @@ function serviceGroupLabel(service) {
 
 function serviceLatestEventSummary(entry) {
   if (!entry) {
-    return "Ultimo evento: n/d";
+    return "Nessun evento recente.";
   }
   const level = String(entry.level || "INFO").toUpperCase();
   const eventName = entry.event || "log.line";
-  const message = compactPreviewText(entryDisplayMessage(entry), 110);
-  return `${formatTimestamp(entry.timestamp)} | ${level} ${eventName} | ${message}`;
+  let message = String(entryDisplayMessage(entry) || "").trim();
+  if (message.startsWith("{") || message.startsWith("[")) {
+    message = "";  // a raw JSON line says nothing at a glance: the event name does
+  }
+  const levelPart = level === "INFO" ? "" : `${level} · `;
+  const text = [formatTimestamp(entry.timestamp), `${levelPart}${eventName}`, compactPreviewText(message, 110)]
+    .filter(Boolean)
+    .join(" · ");
+  return text;
 }
 
 function serviceSummaryLine(service, metrics, runtime) {
@@ -1423,32 +1432,37 @@ function renderAlertsForAdvanced(serviceId) {
 }
 
 function optionGroupDefinitions(serviceId) {
-  return [
+  const groups = [
     {
       id: "credentials",
-      title: "Credenziali e Secret",
-      description: "Valori sensibili o token richiesti al bootstrap del servizio.",
+      title: "Credenziali e segreti",
+      description: "Token, chiavi e connessioni. Meglio dal vault: restano cifrati e sopravvivono ai riavvii.",
       match: opt => Boolean(opt.secret) || /(connection|secret|token|vault|password)/i.test(opt.id)
-    },
+    }
+  ];
+  if (isSqlMcpService(serviceId)) {
+    groups.push({
+      id: "global-anon",
+      title: "Anonimizzazione globale",
+      description: "Impostazioni comuni a tutti i target del motore di anonimizzazione.",
+      match: opt => ["anon_hash_salt", "anon_field_identification", "anon_fail_open"].includes(opt.id)
+    });
+  }
+  groups.push(
     {
       id: "policy",
-      title: "Policy e limiti",
-      description: "Flag operativi, limiti e regole che modellano il comportamento del target.",
-      match: opt => /(read|write|status|max_|limit|policy|anonym|mode|allowed_tools)/i.test(opt.id)
+      title: "Comportamento e limiti",
+      description: "Permessi, limiti e modalità di funzionamento del servizio.",
+      match: opt => /(read|write|status|max_|limit|policy|anonym|allowed_tools)/i.test(opt.id) || /(^|_)mode(_|$)/i.test(opt.id)
     },
     {
       id: "provider-runtime",
-      title: "Provider Runtime",
-      description: "Endpoint locali dei provider AI usati dai target che richiedono classificazione.",
+      title: "Provider e modelli",
+      description: "Endpoint e modelli dei provider usati dal servizio.",
       match: opt => /(provider|model|base_url|endpoint)/i.test(opt.id)
-    },
-    {
-      id: "global-anon",
-      title: "Global Anonymization",
-      description: "Impostazioni globali del core di anonimizzazione condiviso.",
-      match: opt => ["anon_hash_salt", "anon_field_identification", "anon_fail_open"].includes(opt.id)
     }
-  ];
+  );
+  return groups;
 }
 
 function isSqlMcpService(serviceId) {
@@ -1505,7 +1519,8 @@ function createOptionRow(opt) {
       <option value="session">Sessione corrente</option>
       <option value="vault">Riferimento Local Vault</option>
     `;
-    sourceSelect.value = opt.secret_source === "vault" ? "vault" : "session";
+    const sessionIsSet = opt.is_set && opt.secret_source === "session";
+    sourceSelect.value = opt.secret_source === "vault" || (!sessionIsSet && vaultState?.initialized) ? "vault" : "session";
 
     const secretBody = document.createElement("div");
     secretBody.className = "secret-option-body";
@@ -1563,6 +1578,7 @@ function createOptionRow(opt) {
     secretBody.appendChild(sessionInput);
     secretBody.appendChild(vaultSelect);
     row.appendChild(secretBody);
+    row.appendChild(createSecretRowActions(opt, vaultSelect, sourceSelect, row));
     if (sourceHint.textContent) {
       row.appendChild(sourceHint);
     }
@@ -1622,6 +1638,131 @@ function createOptionRow(opt) {
     row.appendChild(hint);
   }
   return row;
+}
+
+const MEMORY_TOKEN_OPTION_ID = "llm_memory_api_token";
+
+function createSecretRowActions(opt, vaultSelect, sourceSelect, row) {
+  const wrap = document.createElement("div");
+  const actions = document.createElement("div");
+  actions.className = "secret-row-actions";
+  wrap.appendChild(actions);
+  const serviceId = advancedServiceId;
+
+  if (opt.id === MEMORY_TOKEN_OPTION_ID && serviceId) {
+    const generate = document.createElement("button");
+    generate.type = "button";
+    generate.className = opt.is_set ? "" : "btn-ok";
+    generate.textContent = opt.is_set ? "Rigenera token" : "Genera nel vault";
+    generate.addEventListener("click", async () => {
+      if (opt.is_set && !window.confirm("Rigenerare il token? I client con il token attuale smetteranno di funzionare finché non li aggiorni.")) {
+        return;
+      }
+      generate.disabled = true;
+      try {
+        const result = await apiJson(`/api/services/${serviceId}/memory-admin/client-token`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ rotate: Boolean(opt.is_set) })
+        });
+        await Promise.all([loadServiceOptions(serviceId), loadVaultState()]);
+        renderOptionsForm(serviceId);
+        const next = result.restart_required ? "Copialo per i client e riavvia il servizio." : "Copialo per i client, poi avvia il servizio.";
+        showNotice(`Token salvato nel vault (${result.ref}) e associato. ${next}`, { kind: "success" });
+      } catch (error) {
+        showNotice(`Token non generato.\n${error.message}`, { kind: "error", actions: noticeActionsForError(error.message) });
+      } finally {
+        generate.disabled = false;
+      }
+    });
+    actions.appendChild(generate);
+
+    if (opt.is_set) {
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.textContent = "Copia per i client";
+      copy.addEventListener("click", async () => {
+        try {
+          const result = await apiJson(`/api/services/${serviceId}/memory-admin/client-token/reveal`, { method: "POST" });
+          await copyToClipboard(result.token);
+          showNotice(
+            "Token copiato negli appunti. In PowerShell, una volta:\n[Environment]::SetEnvironmentVariable('LLM_MEMORY_API_TOKEN', (Get-Clipboard), 'User')\nPoi riapri il terminale di Claude Code e Codex.",
+            { kind: "success" }
+          );
+        } catch (error) {
+          showNotice(`Token non copiato.\n${error.message}`, { kind: "error", actions: noticeActionsForError(error.message) });
+        }
+      });
+      actions.appendChild(copy);
+    }
+  }
+
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.textContent = "Nuovo segreto nel vault";
+  actions.appendChild(toggle);
+
+  const form = document.createElement("div");
+  form.className = "secret-inline-form hidden";
+  const nameInput = document.createElement("input");
+  nameInput.type = "text";
+  nameInput.placeholder = `nome, es. ${opt.id.replace(/_/g, ".")}`;
+  nameInput.setAttribute("aria-label", "Nome del segreto nel vault");
+  const valueInput = document.createElement("input");
+  valueInput.type = "password";
+  valueInput.autocomplete = "new-password";
+  valueInput.placeholder = "valore";
+  valueInput.setAttribute("aria-label", "Valore del segreto");
+  const save = document.createElement("button");
+  save.type = "button";
+  save.className = "btn-ok";
+  save.textContent = "Salva e usa";
+  form.append(nameInput, valueInput, save);
+  wrap.appendChild(form);
+
+  toggle.addEventListener("click", () => {
+    form.classList.toggle("hidden");
+    if (!form.classList.contains("hidden")) {
+      nameInput.focus();
+    }
+  });
+  save.addEventListener("click", async () => {
+    const name = nameInput.value.trim();
+    const value = valueInput.value;
+    if (!name || !value) {
+      showNotice("Servono nome e valore del segreto.", { kind: "error" });
+      return;
+    }
+    save.disabled = true;
+    try {
+      const ref = name.startsWith("vault://") ? name : `vault://${name}`;
+      const result = await apiJson("/api/vault/entries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ref, value })
+      });
+      valueInput.value = "";
+      const savedRef = result?.entry?.ref || ref;
+      await loadVaultState();
+      const option = document.createElement("option");
+      option.value = savedRef;
+      option.textContent = savedRef;
+      if (![...vaultSelect.options].some(item => item.value === savedRef)) {
+        vaultSelect.appendChild(option);
+      }
+      vaultSelect.value = savedRef;
+      sourceSelect.value = "vault";
+      sourceSelect.dispatchEvent(new Event("change"));
+      row.dataset.secretDirty = "true";
+      form.classList.add("hidden");
+      showNotice(`Segreto salvato nel vault (${savedRef}). Premi Salva Opzioni per usarlo.`, { kind: "success", timeoutMs: 6000 });
+    } catch (error) {
+      showNotice(`Segreto non salvato.\n${error.message}`, { kind: "error", actions: noticeActionsForError(error.message) });
+    } finally {
+      save.disabled = false;
+    }
+  });
+  return wrap;
 }
 
 function renderOptionGroup(container, title, description, options) {
@@ -2013,10 +2154,120 @@ async function loadVaultState() {
     unlocked: Boolean(payload.unlocked),
     entry_count: Number(payload.entry_count || 0),
     auto_lock_seconds: Number(payload.auto_lock_seconds || 0),
+    auto_lock_in_seconds: payload.auto_lock_in_seconds == null ? null : Number(payload.auto_lock_in_seconds),
     entries: Array.isArray(payload.entries) ? payload.entries : [],
     ref_usage: payload.ref_usage && typeof payload.ref_usage === "object" ? payload.ref_usage : {}
   };
   renderDbTargetsPanel();
+  renderVaultPill();
+}
+
+function showNotice(message, { kind = "error", actions = [], timeoutMs = 0 } = {}) {
+  const text = String(message || "");
+  if (!globalNotices || !text) {
+    return;
+  }
+  for (const existing of [...globalNotices.children]) {
+    if (existing.dataset.message === text) {
+      existing.remove();
+    }
+  }
+  const box = document.createElement("div");
+  box.className = `global-notice global-notice-${kind}`;
+  box.setAttribute("role", kind === "error" ? "alert" : "status");
+  box.dataset.message = text;
+  const body = document.createElement("div");
+  body.className = "global-notice-text";
+  body.textContent = text;
+  const actionsWrap = document.createElement("div");
+  actionsWrap.className = "global-notice-actions";
+  for (const action of actions) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = action.label;
+    button.addEventListener("click", async () => {
+      box.remove();
+      await action.run();
+    });
+    actionsWrap.appendChild(button);
+  }
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "global-notice-close";
+  close.setAttribute("aria-label", "Chiudi avviso");
+  close.textContent = "×";
+  close.addEventListener("click", () => box.remove());
+  actionsWrap.appendChild(close);
+  box.append(body, actionsWrap);
+  globalNotices.prepend(box);
+  while (globalNotices.children.length > 4) {
+    globalNotices.lastElementChild.remove();
+  }
+  if (timeoutMs) {
+    window.setTimeout(() => box.remove(), timeoutMs);
+  }
+}
+
+async function openVaultSettings() {
+  await toggleSettingsPanel(true);
+  setSettingsTab("vault");
+}
+
+async function openAdvancedOptions(serviceId) {
+  await openAdvanced(serviceId);
+  setAdvancedTab("options");
+  advancedPanel?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function noticeActionsForError(message, serviceId = "") {
+  const text = String(message || "");
+  if (/vault bloccato|vault is locked/i.test(text)) {
+    return [{ label: "Sblocca vault", run: openVaultSettings }];
+  }
+  if (/vault non inizializzato|not initialized/i.test(text)) {
+    return [{ label: "Apri vault", run: openVaultSettings }];
+  }
+  if (serviceId && /opzioni obbligatorie mancanti|missing required option/i.test(text)) {
+    return [{ label: "Apri opzioni", run: () => openAdvancedOptions(serviceId) }];
+  }
+  return [];
+}
+
+function renderVaultPill() {
+  if (!vaultPill) {
+    return;
+  }
+  const state = vaultState || {};
+  let label = "Vault bloccato · sblocca";
+  let tone = "vault-pill-locked";
+  if (!state.initialized) {
+    label = "Vault da inizializzare";
+    tone = "vault-pill-warn";
+  } else if (state.unlocked) {
+    const minutes = state.auto_lock_in_seconds ? Math.max(1, Math.ceil(state.auto_lock_in_seconds / 60)) : null;
+    label = minutes ? `Vault sbloccato · si blocca fra ${minutes} min` : "Vault sbloccato";
+    tone = "vault-pill-ok";
+  }
+  vaultPill.textContent = label;
+  vaultPill.className = `vault-pill ${tone}`;
+  vaultPill.title = "Apri il vault";
+}
+
+async function refreshVaultPill() {
+  // Status only: it does not touch the vault's auto-lock timer, nor re-render other panels.
+  try {
+    const payload = await apiJson("/api/vault");
+    vaultState = {
+      ...(vaultState || {}),
+      initialized: Boolean(payload.initialized),
+      unlocked: Boolean(payload.unlocked),
+      entry_count: Number(payload.entry_count || 0),
+      auto_lock_in_seconds: payload.auto_lock_in_seconds == null ? null : Number(payload.auto_lock_in_seconds)
+    };
+  } catch {
+    return;
+  }
+  renderVaultPill();
 }
 
 function setSettingsFlash(message, kind = "info", ref = "") {
@@ -2632,6 +2883,7 @@ function scheduleAutoRefresh() {
     return;
   }
   refreshTimer = window.setInterval(() => {
+    refreshVaultPill();
     refreshDashboardOverview({ tail: 2000, recentCount: 1 }).then(() => {
       renderCards();
       if (advancedServiceId) {
@@ -2719,8 +2971,9 @@ function renderCards() {
     lineTwo.textContent = `Health: ${healthLabel(runtime)} | Opzioni: ${optsCount}`;
     meta.appendChild(lineOne);
     meta.appendChild(lineTwo);
-    if (runtime.last_error) {
+    if (runtime.last_error && runtime.last_error !== "status_not_loaded") {
       const lineThree = document.createElement("div");
+      lineThree.className = "widget-error";
       lineThree.textContent = `Errore: ${runtime.last_error}`;
       meta.appendChild(lineThree);
     }
@@ -2750,51 +3003,31 @@ function renderCards() {
     const controls = document.createElement("div");
     controls.className = "widget-actions";
 
-    const reloadBtn = document.createElement("button");
-    reloadBtn.textContent = "Aggiorna";
-    reloadBtn.disabled = state.actionBusy;
-    reloadBtn.addEventListener("click", async () => {
-      await Promise.all([
-        loadServiceTail(service.id, currentRecentRowsLimit()),
-        refreshServiceStatus(service.id),
-        refreshServiceMetrics(service.id),
-        refreshServiceAlerts(service.id)
-      ]);
-      renderCards();
-    });
-
-    const startBtn = document.createElement("button");
-    startBtn.textContent = "Start";
-    startBtn.className = "btn-ok";
-    startBtn.disabled = state.actionBusy || !runtime.control_available || runtime.running;
-    startBtn.addEventListener("click", () => controlAction(service.id, "start"));
-
-    const stopActionBtn = document.createElement("button");
-    stopActionBtn.textContent = "Stop";
-    stopActionBtn.className = "btn-warn";
-    stopActionBtn.disabled = state.actionBusy || !runtime.control_available || !runtime.running;
-    stopActionBtn.addEventListener("click", () => controlAction(service.id, "stop"));
+    const isRunning = Boolean(runtime.running);
+    const toggleBtn = document.createElement("button");
+    toggleBtn.textContent = isRunning ? "Stop" : "Start";
+    toggleBtn.className = isRunning ? "btn-warn" : "btn-ok";
+    toggleBtn.disabled = state.actionBusy || !runtime.control_available;
+    toggleBtn.addEventListener("click", () => controlAction(service.id, isRunning ? "stop" : "start"));
 
     const restartBtn = document.createElement("button");
     restartBtn.textContent = "Restart";
-    restartBtn.disabled = state.actionBusy || !runtime.control_available || !runtime.running;
+    restartBtn.disabled = state.actionBusy || !runtime.control_available || !isRunning;
     restartBtn.addEventListener("click", () => controlAction(service.id, "restart"));
 
+    const advancedBtn = document.createElement("button");
+    advancedBtn.textContent = "Dettagli";
+    advancedBtn.addEventListener("click", () => openAdvanced(service.id));
+
     const clearBtn = document.createElement("button");
-    clearBtn.textContent = "Pulisci Log";
+    clearBtn.textContent = "Pulisci log";
     clearBtn.disabled = state.actionBusy;
     clearBtn.addEventListener("click", () => clearServiceLogs(service.id));
 
-    const advancedBtn = document.createElement("button");
-    advancedBtn.textContent = "Avanzate";
-    advancedBtn.addEventListener("click", () => openAdvanced(service.id));
-
-    controls.appendChild(reloadBtn);
-    controls.appendChild(startBtn);
-    controls.appendChild(stopActionBtn);
+    controls.appendChild(toggleBtn);
     controls.appendChild(restartBtn);
-    controls.appendChild(clearBtn);
     controls.appendChild(advancedBtn);
+    controls.appendChild(clearBtn);
 
     card.appendChild(head);
     card.appendChild(meta);
@@ -2820,6 +3053,14 @@ function renderOptionsForm(serviceId) {
     );
   }
 
+  if (supportsMemoryAdmin(serviceId)) {
+    optionsForm.appendChild(
+      createOptionsInfoBanner(
+        "Ricerca per significato con Fireworks fireworks/qwen3-embedding-8b (1024 dimensioni): il modello è fissato nel deploy. Il token per i client si genera nel vault con il pulsante qui sotto."
+      )
+    );
+  }
+
   if (!options.length) {
     const empty = document.createElement("div");
     empty.className = "option-empty muted";
@@ -2837,7 +3078,7 @@ function renderOptionsForm(serviceId) {
 
   const matched = new Set();
   for (const group of groups) {
-    const groupOptions = options.filter(opt => group.match(opt));
+    const groupOptions = options.filter(opt => !matched.has(opt.id) && group.match(opt));
     for (const opt of groupOptions) {
       matched.add(opt.id);
     }
@@ -2848,7 +3089,7 @@ function renderOptionsForm(serviceId) {
   renderOptionGroup(
     optionsForm,
     "Altre opzioni",
-    "Impostazioni non classificate nei gruppi principali del gateway SQL.",
+    "Altre impostazioni del servizio.",
     remaining
   );
 }
@@ -3918,9 +4159,10 @@ async function saveServiceOptions(serviceId) {
     });
     optionsByService.set(serviceId, payload.options || []);
     renderOptionsForm(serviceId);
+    showNotice("Opzioni salvate: valgono dal prossimo avvio o riavvio.", { kind: "success", timeoutMs: 4000 });
   } catch (error) {
     console.error("Save options failed", error);
-    alert(`Errore salvataggio opzioni: ${error.message}`);
+    showNotice(`Opzioni non salvate.\n${error.message}`, { kind: "error", actions: noticeActionsForError(error.message) });
   } finally {
     state.optionsBusy = false;
     saveOptionsBtn.disabled = false;
@@ -3984,13 +4226,17 @@ async function controlAction(serviceId, action) {
         `Operazione ${actionLabel} non confermata.`;
       throw new Error(detail);
     }
-    clearSettingsFlash();
+    const done = { start: "avviato", stop: "fermato", restart: "riavviato" }[action] || "aggiornato";
+    showNotice(`${serviceName} ${done}.`, { kind: "success", timeoutMs: 4000 });
   } catch (error) {
     console.error(`Control action failed (${serviceId}:${action})`, error);
     const runtime = getRuntimeStatus(serviceId);
     runtime.last_error = error.message;
     statusByService.set(serviceId, runtime);
-    setSettingsFlash(`Errore ${actionLabel} ${serviceName}: ${error.message}`, "error");
+    showNotice(`${serviceName}: ${actionLabel} non riuscito.\n${error.message}`, {
+      kind: "error",
+      actions: noticeActionsForError(error.message, serviceId)
+    });
   } finally {
     state.actionBusy = false;
     state.pendingAction = "";
@@ -4417,6 +4663,7 @@ clearLogsBtn.addEventListener("click", async () => {
 refreshAllBtn.addEventListener("click", () => refreshAll(currentRecentRowsLimit()));
 killAllBtn.addEventListener("click", killEmAll);
 settingsFab.addEventListener("click", () => toggleSettingsPanel());
+vaultPill?.addEventListener("click", openVaultSettings);
 closeSettingsBtn.addEventListener("click", () => toggleSettingsPanel(false));
 settingsServicesTabBtn.addEventListener("click", () => setSettingsTab("services"));
 tabDbTargetsBtn.addEventListener("click", async () => {

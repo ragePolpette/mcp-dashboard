@@ -1547,3 +1547,90 @@ tbody td {
   font-size: 12px;
 }
 
+
+/* Notices on the page: service actions, option saves (2026-12-09) */
+.global-notices {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 1000;
+  display: grid;
+  gap: 10px;
+  width: min(460px, calc(100vw - 32px));
+}
+
+.global-notice {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #32557b;
+  border-radius: 12px;
+  background: rgba(16, 31, 49, 0.96);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.global-notice-error {
+  border-color: #c04b4b;
+  background: rgba(58, 22, 26, 0.97);
+}
+
+.global-notice-success {
+  border-color: #2f7c5f;
+  background: rgba(18, 48, 38, 0.97);
+}
+
+.global-notice-text {
+  line-height: 1.4;
+  white-space: pre-line;
+}
+
+.global-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.global-notice-close {
+  min-width: 36px;
+}
+
+.vault-pill {
+  border-radius: 999px;
+}
+
+.vault-pill-ok {
+  border-color: #2f7c5f;
+  color: #bff3d9;
+}
+
+.vault-pill-locked {
+  border-color: #c78a2e;
+  color: #ffe2b8;
+}
+
+.vault-pill-warn {
+  border-color: #9f3b3b;
+}
+
+.widget-error {
+  color: #ffb4b4;
+}
+
+.secret-inline-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.secret-inline-form.hidden {
+  display: none;
+}
+
+.secret-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}

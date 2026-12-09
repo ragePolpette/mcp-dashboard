@@ -189,3 +189,88 @@ def test_configuration_matches_the_v2_server():
     alerts = json.loads((config / "alerts.json").read_text(encoding="utf-8"))["services"]["llm-memory"]
     assert {a["event"] for a in alerts} == {"memory.secret_rejected", "memory.tool_error",
                                             "memory.embedding_unavailable"}
+
+
+# --- client token kept in the vault, readable start errors --------------------------------
+
+def _token_service() -> ServiceDefinition:
+    from app.models import ServiceOptionDefinition
+
+    service = _service(8767)
+    service.control.options = [ServiceOptionDefinition(option_id="llm_memory_api_token", label="API token",
+                                                       kind="string", env_var="LLM_MEMORY_API_TOKEN", secret=True,
+                                                       required=True)]
+    return service
+
+
+def _client():
+    from dashboard_client import dashboard_client
+
+    return dashboard_client(main.app)
+
+
+def test_token_generation_needs_the_vault_unlocked(monkeypatch):
+    monkeypatch.setattr(main, "_memory_admin_service_or_400", lambda _sid: _token_service())
+    monkeypatch.setattr(main.vault_manager, "is_unlocked", lambda: False)
+    response = _client().post("/api/services/llm-memory/memory-admin/client-token", json={})
+    assert response.status_code == 409 and response.json()["detail"].startswith("Vault bloccato")
+
+
+def test_token_is_generated_in_the_vault_and_bound_never_returned(monkeypatch):
+    stored, bound = {}, {}
+    monkeypatch.setattr(main, "_memory_admin_service_or_400", lambda _sid: _token_service())
+    monkeypatch.setattr(main.vault_manager, "is_unlocked", lambda: True)
+    monkeypatch.setattr(main.vault_manager, "upsert_secret",
+                        lambda ref, value: stored.update({ref: value}) or {"ref": ref})
+    monkeypatch.setattr(main.options_manager, "list_options", lambda _service: [{"id": "llm_memory_api_token",
+                                                                                 "is_set": False}])
+    monkeypatch.setattr(main.options_manager, "update_options", lambda _service, values: bound.update(values) or [])
+    monkeypatch.setattr(main, "_live_service_status", lambda _service: {"running": True})
+    response = _client().post("/api/services/llm-memory/memory-admin/client-token", json={})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ref"] == "vault://llm-memory.api_token" and body["restart_required"] is True
+    token = stored["vault://llm-memory.api_token"]
+    assert len(token) >= 40 and token not in response.text
+    assert bound == {"llm_memory_api_token": {"source": "vault", "ref": "vault://llm-memory.api_token"}}
+
+
+def test_existing_token_is_replaced_only_on_rotate(monkeypatch):
+    monkeypatch.setattr(main, "_memory_admin_service_or_400", lambda _sid: _token_service())
+    monkeypatch.setattr(main.vault_manager, "is_unlocked", lambda: True)
+    monkeypatch.setattr(main.options_manager, "list_options", lambda _service: [{"id": "llm_memory_api_token",
+                                                                                 "is_set": True}])
+    response = _client().post("/api/services/llm-memory/memory-admin/client-token", json={"rotate": False})
+    assert response.status_code == 409 and "Rigenera" in response.json()["detail"]
+
+
+def test_reveal_returns_the_bound_token_uncached(monkeypatch):
+    monkeypatch.setattr(main, "_memory_admin_service_or_400", lambda _sid: _token_service())
+    monkeypatch.setattr(main.options_manager, "options_env", lambda _service: {"LLM_MEMORY_API_TOKEN": "tok-123"})
+    response = _client().post("/api/services/llm-memory/memory-admin/client-token/reveal")
+    assert response.status_code == 200 and response.json() == {"token": "tok-123"}
+    assert response.headers["cache-control"] == "no-store"
+
+    monkeypatch.setattr(main.options_manager, "options_env", lambda _service: {})
+    assert _client().post("/api/services/llm-memory/memory-admin/client-token/reveal").status_code == 404
+
+
+def test_start_with_vault_secrets_and_locked_vault_says_so(monkeypatch):
+    service = _token_service()
+    monkeypatch.setattr(main, "_service_or_404", lambda _sid: service)
+    monkeypatch.setattr(main.vault_manager, "is_unlocked", lambda: False)
+    monkeypatch.setattr(main.options_manager, "list_options",
+                        lambda _service: [{"id": "llm_memory_api_token", "label": "API token", "secret_source": "vault"}])
+    response = _client().post("/api/services/llm-memory/start")
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Vault bloccato: sbloccalo per avviare LLM Memory (servono: API token)."
+
+
+def test_missing_options_message_points_to_the_options(monkeypatch):
+    service = _token_service()
+    monkeypatch.setattr(main, "_service_or_404", lambda _sid: service)
+    monkeypatch.setattr(main.options_manager, "list_options", lambda _service: [])
+    monkeypatch.setattr(main, "_runtime_env_overrides", lambda _service: {})
+    response = _client().post("/api/services/llm-memory/start")
+    assert response.status_code == 400
+    assert response.json()["detail"].startswith("Opzioni obbligatorie mancanti per LLM Memory: API token")

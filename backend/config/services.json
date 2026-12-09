@@ -205,43 +205,13 @@
           },
           {
             "id": "memory_embedding",
-            "label": "Embedding attivi",
+            "label": "Ricerca per significato (embedding)",
             "type": "boolean",
             "env_var": "MEMORY_EMBEDDING",
-            "description": "Spento: nessun testo inviato al provider, recall solo full-text.",
+            "description": "Spenta: nessun testo inviato a Fireworks, la ricerca è solo testuale. Modello fisso: fireworks/qwen3-embedding-8b, 1024 dimensioni.",
             "secret": false,
             "required": false,
             "default": true
-          },
-          {
-            "id": "memory_embedding_base_url",
-            "label": "Embedding base URL",
-            "type": "string",
-            "env_var": "MEMORY_EMBEDDING_BASE_URL",
-            "description": "Endpoint OpenAI-compatible /v1. Cambiare provider, modello o dimensione ricalcola tutti i vettori in background.",
-            "secret": false,
-            "required": false,
-            "default": "https://api.fireworks.ai/inference/v1"
-          },
-          {
-            "id": "memory_embedding_model",
-            "label": "Embedding model",
-            "type": "string",
-            "env_var": "MEMORY_EMBEDDING_MODEL",
-            "description": "Modello di embedding.",
-            "secret": false,
-            "required": false,
-            "default": "fireworks/qwen3-embedding-8b"
-          },
-          {
-            "id": "memory_embedding_dim",
-            "label": "Embedding dimension",
-            "type": "integer",
-            "env_var": "MEMORY_EMBEDDING_DIM",
-            "description": "Dimensione dei vettori.",
-            "secret": false,
-            "required": false,
-            "default": 1024
           },
           {
             "id": "memory_episode_ttl_days",
@@ -258,7 +228,11 @@
           "MEMORY_LOG_FORMAT": "json",
           "MCP_MEMORY_HOST": "127.0.0.1",
           "MCP_MEMORY_PORT": "8767",
-          "MCP_MEMORY_SSE_ENABLED": "false"
+          "MCP_MEMORY_SSE_ENABLED": "false",
+          "MEMORY_EMBEDDING_BASE_URL": "https://api.fireworks.ai/inference/v1",
+          "MEMORY_EMBEDDING_MODEL": "fireworks/qwen3-embedding-8b",
+          "MEMORY_EMBEDDING_DIM": "1024",
+          "MEMORY_EMBEDDING_API_KEY_ENV": "FIREWORKS_API_KEY"
         }
       },
       "log_sources": [

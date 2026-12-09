@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import signal
 import threading
 import time
@@ -229,6 +230,25 @@ def _runtime_env_overrides(service) -> dict[str, str]:
         # After the options: the admin key is never taken from user configuration.
         overrides.update(jenkins_admin_client.runtime_env())
     return overrides
+
+
+def _vault_bound_options(service) -> list[str]:
+    return [option.get("label") or option["id"] for option in options_manager.list_options(service)
+            if option.get("secret_source") == "vault"]
+
+
+def _check_startable(service) -> None:
+    """Explain a start that cannot work before trying it, in words the user can act on."""
+
+    bound = _vault_bound_options(service)
+    if bound and not vault_manager.is_unlocked():
+        raise ValueError(f"Vault bloccato: sbloccalo per avviare {service.name} (servono: {', '.join(bound)}).")
+
+
+def _missing_options_error(service, missing: list[str]) -> ValueError:
+    return ValueError(
+        f"Opzioni obbligatorie mancanti per {service.name}: {', '.join(missing)}. Impostale in Dettagli > Opzioni."
+    )
 
 
 def _remember_memory_admin_token(service, env_overrides: dict[str, str]) -> None:
@@ -1150,6 +1170,63 @@ def service_memory_admin_summary(service_id: str) -> dict[str, Any]:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
+MEMORY_TOKEN_ENV = "LLM_MEMORY_API_TOKEN"
+MEMORY_TOKEN_REF = "vault://llm-memory.api_token"
+
+
+class MemoryClientTokenPayload(BaseModel):
+    rotate: bool = False
+
+
+def _memory_token_option(service):
+    for option in (service.control.options if service.control else []):
+        if option.env_var == MEMORY_TOKEN_ENV and option.secret:
+            return option
+    raise HTTPException(status_code=400, detail=f"{service.name} non ha un'opzione {MEMORY_TOKEN_ENV}.")
+
+
+@app.post("/api/services/{service_id}/memory-admin/client-token")
+def generate_memory_client_token(service_id: str, payload: MemoryClientTokenPayload) -> dict[str, Any]:
+    """Generate the token in the vault and bind the option to it. The value is never returned here."""
+
+    service = _memory_admin_service_or_400(service_id)
+    option = _memory_token_option(service)
+    if not vault_manager.is_unlocked():
+        raise HTTPException(status_code=409, detail="Vault bloccato: sbloccalo e riprova.")
+    current = next((item for item in options_manager.list_options(service) if item["id"] == option.option_id), {})
+    if current.get("is_set") and not payload.rotate:
+        raise HTTPException(
+            status_code=409,
+            detail="Il token esiste già. Usa Rigenera per sostituirlo: poi aggiorna i client e riavvia il servizio.",
+        )
+    try:
+        entry = vault_manager.upsert_secret(MEMORY_TOKEN_REF, secrets.token_urlsafe(32))
+        options_manager.update_options(service, {option.option_id: {"source": "vault", "ref": entry["ref"]}})
+    except LocalSecretVaultError as exc:
+        raise HTTPException(status_code=409, detail=exc.message) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    running = bool(_live_service_status(service).get("running"))
+    return {"ok": True, "ref": entry["ref"], "rotated": bool(current.get("is_set")), "restart_required": running}
+
+
+@app.post("/api/services/{service_id}/memory-admin/client-token/reveal")
+def reveal_memory_client_token(service_id: str) -> JSONResponse:
+    """The token the clients must send, for the copy button: from the vault, never stored by the browser."""
+
+    service = _memory_admin_service_or_400(service_id)
+    _memory_token_option(service)
+    try:
+        token = options_manager.options_env(service).get(MEMORY_TOKEN_ENV, "")
+    except ValueError as exc:
+        locked = not vault_manager.is_unlocked()
+        detail = "Vault bloccato: sbloccalo per copiare il token." if locked else str(exc)
+        raise HTTPException(status_code=409, detail=detail) from exc
+    if not token:
+        raise HTTPException(status_code=404, detail="Nessun token associato: generalo nel vault.")
+    return JSONResponse({"token": token}, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/services/{service_id}/memory-admin/audit")
 def service_memory_admin_audit(
     service_id: str,
@@ -1295,14 +1372,14 @@ def service_start(service_id: str) -> dict[str, Any]:
             if invalid:
                 raise ValueError("Correggi le connessioni dei target: " + "; ".join(invalid))
             db_target_registry.sync_runtime()
+        _check_startable(service)
         env_overrides = _runtime_env_overrides(service)
         missing_options = options_manager.missing_required_options(service, env_overrides=env_overrides)
         if service_id == "llm-sql-db-mcp":
             active = [target for target in db_target_registry.list_targets() if target["status"] == "active"]
             missing_options += [target["target_id"] for target in active if not env_overrides.get(target["connection"]["env_var"])]
         if missing_options:
-            missing = ", ".join(missing_options)
-            raise ValueError(f"Missing required options: {missing}")
+            raise _missing_options_error(service, missing_options)
         _remember_memory_admin_token(service, env_overrides)
         try:
             return process_manager.start(service, env_overrides=env_overrides)
@@ -1330,14 +1407,14 @@ def service_restart(service_id: str) -> dict[str, Any]:
     try:
         if service_id == "llm-sql-db-mcp":
             db_target_registry.sync_runtime()
+        _check_startable(service)
         env_overrides = _runtime_env_overrides(service)
         missing_options = options_manager.missing_required_options(service, env_overrides=env_overrides)
         if service_id == "llm-sql-db-mcp":
             active = [target for target in db_target_registry.list_targets() if target["status"] == "active"]
             missing_options += [target["target_id"] for target in active if not env_overrides.get(target["connection"]["env_var"])]
         if missing_options:
-            missing = ", ".join(missing_options)
-            raise ValueError(f"Missing required options: {missing}")
+            raise _missing_options_error(service, missing_options)
         _remember_memory_admin_token(service, env_overrides)
         try:
             return process_manager.restart(service, env_overrides=env_overrides)
