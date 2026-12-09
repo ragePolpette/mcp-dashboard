@@ -1,14 +1,16 @@
 """Read-only client for the llm-memory v2 admin endpoints (/health, /admin/audit, /admin/projects).
 
-llm-memory requires its bearer token (LLM_MEMORY_API_TOKEN) on /admin/*. The token is a
-vault secret passed to the service at start; the dashboard keeps the value it passed,
-in memory only, so the admin views keep working after the vault locks. It is never
-persisted or returned by the API.
+llm-memory protects /admin/* with its own admin key (LLM_MEMORY_ADMIN_TOKEN); MCP clients
+need no token. The key is generated once per dashboard process and passed to the service
+at start (``runtime_env()``), like the Jenkins admin key; it is never persisted or
+returned by the API. A service started by a previous dashboard process holds an old key
+and answers 401/403 until it is restarted from the dashboard.
 """
 
 from __future__ import annotations
 
 import json
+import secrets
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -16,7 +18,7 @@ from typing import Any
 
 from .models import ServiceDefinition
 
-TOKEN_ENV = "LLM_MEMORY_API_TOKEN"
+ADMIN_TOKEN_ENV = "LLM_MEMORY_ADMIN_TOKEN"
 
 
 class MemoryAdminProxyError(RuntimeError):
@@ -31,18 +33,12 @@ class MemoryAdminProxyError(RuntimeError):
 class MemoryAdminClient:
     """Thin read-only client for llm-memory /admin/* endpoints."""
 
-    def __init__(self, *, timeout_seconds: float = 5.0):
+    def __init__(self, *, key: str | None = None, timeout_seconds: float = 5.0):
+        self.key = key or secrets.token_urlsafe(32)
         self.timeout_seconds = timeout_seconds
-        self._tokens: dict[str, str] = {}
 
-    def remember_token(self, service_id: str, env: dict[str, str]) -> None:
-        """Keep the token the service was started with (called when the dashboard starts it)."""
-
-        token = str(env.get(TOKEN_ENV) or "").strip()
-        if token:
-            self._tokens[service_id] = token
-        else:
-            self._tokens.pop(service_id, None)
+    def runtime_env(self) -> dict[str, str]:
+        return {ADMIN_TOKEN_ENV: self.key}
 
     def _base_url(self, service: ServiceDefinition) -> str:
         control = service.control
@@ -73,17 +69,10 @@ class MemoryAdminClient:
         return endpoint
 
     def _get_json(self, service: ServiceDefinition, path: str, query: dict[str, Any] | None = None) -> dict[str, Any]:
-        token = self._tokens.get(service.service_id)
-        if not token:
-            raise MemoryAdminProxyError(
-                "Token di LLM Memory non disponibile: avvia o riavvia il servizio dalla dashboard "
-                "(con il vault sbloccato e l'opzione LLM_MEMORY_API_TOKEN associata).",
-                status_code=409,
-            )
         request = urllib.request.Request(
             self._build_url(service, path, query),
             method="GET",
-            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+            headers={"Authorization": f"Bearer {self.key}", "Accept": "application/json"},
         )
         try:
             with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
@@ -98,7 +87,7 @@ class MemoryAdminClient:
                 message = ""
             if exc.code in (401, 403):
                 raise MemoryAdminProxyError(
-                    "LLM Memory rifiuta il token della dashboard: riavvia il servizio dalla dashboard.",
+                    "LLM Memory rifiuta la chiave della dashboard: riavvia il servizio dalla dashboard.",
                     status_code=409,
                 ) from exc
             raise MemoryAdminProxyError(message or f"LLM Memory ha risposto HTTP {exc.code}.",

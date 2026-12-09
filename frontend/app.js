@@ -1666,62 +1666,11 @@ function createOptionRow(opt) {
   return row;
 }
 
-const MEMORY_TOKEN_OPTION_ID = "llm_memory_api_token";
-
 function createSecretRowActions(opt, vaultSelect, sourceSelect, row) {
   const wrap = document.createElement("div");
   const actions = document.createElement("div");
   actions.className = "secret-row-actions";
   wrap.appendChild(actions);
-  const serviceId = advancedServiceId;
-
-  if (opt.id === MEMORY_TOKEN_OPTION_ID && serviceId) {
-    const generate = document.createElement("button");
-    generate.type = "button";
-    generate.className = opt.is_set ? "" : "btn-ok";
-    generate.textContent = opt.is_set ? "Rigenera token" : "Genera nel vault";
-    generate.addEventListener("click", async () => {
-      if (opt.is_set && !window.confirm("Rigenerare il token? I client con il token attuale smetteranno di funzionare finché non li aggiorni.")) {
-        return;
-      }
-      generate.disabled = true;
-      try {
-        const result = await apiJson(`/api/services/${serviceId}/memory-admin/client-token`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ rotate: Boolean(opt.is_set) })
-        });
-        await Promise.all([loadServiceOptions(serviceId), loadVaultState()]);
-        renderOptionsForm(serviceId);
-        const next = result.restart_required ? "Copialo per i client e riavvia il servizio." : "Copialo per i client, poi avvia il servizio.";
-        showNotice(`Token salvato nel vault (${result.ref}) e associato. ${next}`, { kind: "success" });
-      } catch (error) {
-        showNotice(`Token non generato.\n${error.message}`, { kind: "error", actions: noticeActionsForError(error.message) });
-      } finally {
-        generate.disabled = false;
-      }
-    });
-    actions.appendChild(generate);
-
-    if (opt.is_set) {
-      const copy = document.createElement("button");
-      copy.type = "button";
-      copy.textContent = "Copia per i client";
-      copy.addEventListener("click", async () => {
-        try {
-          const result = await apiJson(`/api/services/${serviceId}/memory-admin/client-token/reveal`, { method: "POST" });
-          await copyToClipboard(result.token);
-          showNotice(
-            "Token copiato negli appunti. In PowerShell, una volta:\n[Environment]::SetEnvironmentVariable('LLM_MEMORY_API_TOKEN', (Get-Clipboard), 'User')\nPoi riapri il terminale di Claude Code e Codex.",
-            { kind: "success" }
-          );
-        } catch (error) {
-          showNotice(`Token non copiato.\n${error.message}`, { kind: "error", actions: noticeActionsForError(error.message) });
-        }
-      });
-      actions.appendChild(copy);
-    }
-  }
 
   const toggle = document.createElement("button");
   toggle.type = "button";
@@ -3088,7 +3037,7 @@ function renderOptionsForm(serviceId) {
   if (supportsMemoryAdmin(serviceId)) {
     optionsForm.appendChild(
       createOptionsInfoBanner(
-        "Ricerca per significato con Fireworks fireworks/qwen3-embedding-8b (1024 dimensioni): il modello è fissato nel deploy. Il token per i client si genera nel vault con il pulsante qui sotto."
+        "Ricerca per significato con Fireworks fireworks/qwen3-embedding-8b (1024 dimensioni): il modello è fissato nel deploy. La chiave admin di LLM Memory la genera la dashboard a ogni avvio del servizio: i client MCP non hanno bisogno di nessun token."
       )
     );
   }

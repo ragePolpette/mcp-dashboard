@@ -184,16 +184,6 @@
         "stderr_log": "../../../tools/_dev_runtime_logs/llm-memory.err.log",
         "options": [
           {
-            "id": "llm_memory_api_token",
-            "label": "API token (bearer)",
-            "type": "string",
-            "env_var": "LLM_MEMORY_API_TOKEN",
-            "description": "Token richiesto su /mcp e /admin. Lo stesso valore va nella variabile LLM_MEMORY_API_TOKEN dei client (Claude Code, Codex). Solo dal vault.",
-            "secret": true,
-            "required": true,
-            "default": ""
-          },
-          {
             "id": "fireworks_api_key",
             "label": "Fireworks API key",
             "type": "string",

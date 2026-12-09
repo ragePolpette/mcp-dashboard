@@ -18,7 +18,7 @@ A local control plane for running and observing a workstation-scale MCP stack fr
 - Reusable local secrets stored through `vault://` references, without exposing cleartext values in the UI
 - Runtime-editable SQL targets exported for `llm-sql-db-mcp`
 - "Classifica schema" for SQL targets: runs the `llm-sql-db-mcp` schema classifier (metadata only, local model), shows progress and a "Valuta modello" precision check, and lets you accept or reject the proposed column verdicts
-- `llm-memory` (v2) admin views: summary (projects, active and closed memories, notes, embedding provider), projects and audit trail, read with the service's bearer token
+- `llm-memory` (v2) admin views: summary (projects, active and closed memories, notes, embedding provider), projects and audit trail, read with an admin key the dashboard generates at each start of the service (MCP clients need no token)
 
 ## Architecture
 
