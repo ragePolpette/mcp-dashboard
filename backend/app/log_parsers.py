@@ -238,7 +238,73 @@ def _apply_llm_jenkins_mcp_event_parser(line: str, entry: ParsedLogEntry) -> boo
     return True
 
 
+_MEMORY_SAVE_TOOLS = {"memory.note", "memory.save", "memory.supersede"}
+_MEMORY_READ_TOOLS = {"memory.recall", "memory.get", "memory.list"}
+_MEMORY_EMBEDDING_WARNINGS = ("recall fell back to text", "embedding pass stopped", "embedding pass failed")
+
+
+def _apply_llm_memory_event_parser(line: str, entry: ParsedLogEntry) -> bool:
+    """llm-memory v2 JSON logs (MEMORY_LOG_FORMAT=json).
+
+    One `memory.tool` event per tool call (never content or queries), mapped to the
+    dashboard events counted by the metrics and alerts; standard-library lines
+    (`event: log`) about the embedding provider become `memory.embedding_unavailable`.
+    """
+
+    text = line.strip()
+    if not text.startswith("{") or '"event"' not in text:
+        return False
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError:
+        return False
+    if not isinstance(payload, dict):
+        return False
+    event = payload.get("event")
+
+    if event == "memory.tool":
+        tool = str(payload.get("tool") or "")
+        ok = bool(payload.get("ok"))
+        if not ok:
+            mapped = "memory.secret_rejected" if payload.get("error_code") == "secret_rejected" else "memory.tool_error"
+        elif tool in _MEMORY_SAVE_TOOLS:
+            mapped = "memory.saved"
+        elif tool in _MEMORY_READ_TOOLS:
+            mapped = "memory.retrieved"
+        else:
+            mapped = "memory.projects"
+        entry.raw = line
+        entry.event = mapped
+        entry.timestamp = str(payload.get("timestamp") or "") or None
+        entry.level = _normalize_level(str(payload.get("level") or "INFO"))
+        entry.logger = "llm-memory"
+        entry.fields.update({k: v for k, v in payload.items() if k not in {"event", "timestamp", "level"}})
+        outcome = "ok" if ok else str(payload.get("error_code") or "error")
+        details = []
+        if payload.get("items") is not None:
+            details.append(f"{payload.get('items')} items, {payload.get('mode')}")
+        if payload.get("degraded"):
+            details.append("degraded")
+        entry.message = f"{tool} -> {outcome}" + (f" ({', '.join(details)})" if details else "")
+        entry.tags.extend(["llm-memory", "llm-memory-tool"] + (["degraded"] if payload.get("degraded") else []))
+        return True
+
+    if event == "log" and str(payload.get("logger") or "").startswith("src."):
+        message = str(payload.get("message") or "").strip()
+        entry.raw = line
+        entry.message = message
+        entry.timestamp = str(payload.get("timestamp") or "") or None
+        entry.level = _normalize_level(str(payload.get("level") or "INFO"))
+        entry.logger = str(payload.get("logger"))
+        entry.event = ("memory.embedding_unavailable" if message.startswith(_MEMORY_EMBEDDING_WARNINGS)
+                       else "log.python")
+        entry.tags.append("llm-memory")
+        return True
+    return False
+
+
 _PARSER_MAP: dict[str, Any] = {
+    "llm_memory_event": _apply_llm_memory_event_parser,
     "json": _apply_json_parser,
     "python": _apply_python_parser,
     "uvicorn_access": _apply_uvicorn_access_parser,

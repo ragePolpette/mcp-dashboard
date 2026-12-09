@@ -159,12 +159,10 @@
         "memory_admin"
       ],
       "parser_chain": [
+        "llm_memory_event",
         "json",
-        "python",
         "uvicorn_access",
-        "node_deprecation",
-        "db_mcp_event",
-        "mcp_activity"
+        "python"
       ],
       "rule_sets": [
         "llm-memory"
@@ -186,16 +184,56 @@
         "stderr_log": "../../../tools/_dev_runtime_logs/llm-memory.err.log",
         "options": [
           {
-            "id": "memory_importance_strict",
-            "label": "Strict Importance Compliance",
-            "secret": false,
-            "type": "boolean",
-            "env_var": "MEMORY_IMPORTANCE_STRICT",
-            "description": "Valida in modo stringente i campi compliance prima del write.",
+            "id": "llm_memory_api_token",
+            "label": "API token (bearer)",
+            "type": "string",
+            "env_var": "LLM_MEMORY_API_TOKEN",
+            "description": "Token richiesto su /mcp e /admin. Lo stesso valore va nella variabile LLM_MEMORY_API_TOKEN dei client (Claude Code, Codex). Solo dal vault.",
+            "secret": true,
+            "required": true,
+            "default": ""
+          },
+          {
+            "id": "fireworks_api_key",
+            "label": "Fireworks API key",
+            "type": "string",
+            "env_var": "FIREWORKS_API_KEY",
+            "description": "Chiave per gli embedding Fireworks (ricerca per significato). Senza chiave la ricerca è solo testuale. Il testo delle memorie viene inviato a Fireworks. Solo dal vault.",
+            "secret": true,
             "required": false,
-            "default": false
+            "default": ""
+          },
+          {
+            "id": "memory_embedding",
+            "label": "Ricerca per significato (embedding)",
+            "type": "boolean",
+            "env_var": "MEMORY_EMBEDDING",
+            "description": "Spenta: nessun testo inviato a Fireworks, la ricerca è solo testuale. Modello fisso: fireworks/qwen3-embedding-8b, 1024 dimensioni.",
+            "secret": false,
+            "required": false,
+            "default": true
+          },
+          {
+            "id": "memory_episode_ttl_days",
+            "label": "Durata note (giorni)",
+            "type": "integer",
+            "env_var": "MEMORY_EPISODE_TTL_DAYS",
+            "description": "Le note (episodi) scadono dopo questi giorni se nessuna memoria le cita.",
+            "secret": false,
+            "required": false,
+            "default": 60
           }
-        ]
+        ],
+        "env": {
+          "MEMORY_LOG_FORMAT": "json",
+          "MCP_MEMORY_HOST": "127.0.0.1",
+          "MCP_MEMORY_PORT": "8767",
+          "MCP_MEMORY_SSE_ENABLED": "false",
+          "MEMORY_EMBEDDING_BASE_URL": "https://api.fireworks.ai/inference/v1",
+          "MEMORY_EMBEDDING_MODEL": "fireworks/qwen3-embedding-8b",
+          "MEMORY_EMBEDDING_DIM": "1024",
+          "MEMORY_EMBEDDING_API_KEY_ENV": "FIREWORKS_API_KEY"
+        }
       },
       "log_sources": [
         {
@@ -723,4 +761,3 @@
     }
   ]
 }
-

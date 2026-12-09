@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Changed
+
+- LLM Memory follows llm-memory v2 (seven tools: note, save, supersede, recall, get, list, projects). Options: `LLM_MEMORY_API_TOKEN` (vault secret, required: the same token goes in the clients), `FIREWORKS_API_KEY` (vault secret, optional: without it recall is full-text), embedding on/off, base URL, model, dimension, note lifetime. The admin view shows a summary (projects, active and closed memories, notes, embedding provider and key, active embedding version), the projects and the audit trail with a project filter; the v1 candidate queue and distillation workflow are removed, with their API routes.
+- The admin views authenticate with the token the service was started with, kept in memory by the dashboard (never persisted or returned), so they keep working after the vault locks; a restart from the dashboard refreshes it.
+- LLM Memory token in the vault: in Dettagli > Opzioni, **Genera nel vault** creates a random token at `vault://llm-memory.api_token` and binds the option (the value is never shown); **Copia per i client** puts it in the clipboard for the `LLM_MEMORY_API_TOKEN` variable of Claude Code and Codex; **Rigenera** replaces it after a confirmation. API: `POST /api/services/{id}/memory-admin/client-token` (`rotate`), `POST .../client-token/reveal` (`Cache-Control: no-store`).
+- The embedding provider, model and dimension of LLM Memory are fixed in the service environment (Fireworks `qwen3-embedding-8b`, 1024) and shown, no longer editable options; only on/off and the note lifetime remain.
+- Errors of Start/Stop/Restart and of option saves appear on the page as notices, with the action that fixes them (Sblocca vault, Apri opzioni); before, they were written in the settings modal and seen only by opening it. Starting a service whose secrets are in a locked vault now says so; missing required options are named in Italian with where to set them.
+- Vault status in the top bar (locked, unlocked with minutes to auto-lock, to initialize); it is refreshed without resetting the auto-lock timer and opens the vault.
+- Secret options: the vault is the default source; **Nuovo segreto nel vault** saves a secret and selects it from the option row, without going through the settings.
+- Cards: one Start/Stop button, Restart, Dettagli, Pulisci log (per-card refresh removed: the page refreshes itself); no "status_not_loaded" error on stopped services; the last event shows time, level when not INFO, event and message, never a raw JSON line.
+- Option groups: each option appears in one group only (an option matching two groups, such as `memory_embedding_model` through `mode`, was shown twice), with wording no longer tied to the SQL service.
+- New `llm_memory_event` log parser: one `memory.tool` event per call becomes `memory.saved`, `memory.retrieved`, `memory.projects`, `memory.secret_rejected` or `memory.tool_error` (metrics and activity rows, without content); provider warnings become `memory.embedding_unavailable`. Alerts for rejected secrets, tool errors and unavailable embeddings replace the v1 compliance alerts.
+
 ### Added
 
 - DB Targets > **Classifica schema**: runs the SQL MCP schema classifier (`anon-catalog classify`) for the selected target with the SQL service environment (connection from the vault, catalog path), one run at a time, with progress, a "Valuta modello" mode that measures precision against existing verdicts, and a proposals table to accept (as proposed, as safe, as sensitive with a kind) or reject. Proposals change nothing until accepted; accepted ones become human verdicts in the anonymization catalog. API: `POST /api/sql-classifier/run`, `GET /api/sql-classifier/status`, `GET /api/sql-classifier/proposals`, `POST /api/sql-classifier/accept`, `POST /api/sql-classifier/reject`. Column keys from the browser are validated and passed after `--`, so they cannot become CLI options.

@@ -24,63 +24,7 @@
         ]
       }
     ],
-    "llm-memory": [
-      {
-        "contains": "\"event\": \"memory.saved\"",
-        "set": {
-          "event": "memory.saved",
-          "level": "INFO"
-        },
-        "add_tags": [
-          "memory",
-          "write"
-        ]
-      },
-      {
-        "contains": "\"event\": \"memory.retrieved\"",
-        "set": {
-          "event": "memory.retrieved",
-          "level": "INFO"
-        },
-        "add_tags": [
-          "memory",
-          "read"
-        ]
-      },
-      {
-        "regex": "MISSING_REQUIRED_FIELDS|MISSING_SURPRISE_SIGNAL|MISSING_INFERENCE_SIGNAL|WRITER_MODEL_UNTRUSTED",
-        "set": {
-          "event": "memory.compliance_reject",
-          "level": "WARN"
-        },
-        "add_tags": [
-          "memory",
-          "compliance"
-        ]
-      },
-      {
-        "contains": "MEMORY_IMPORTANCE_STRICT",
-        "set": {
-          "event": "memory.strict_mode",
-          "level": "INFO"
-        },
-        "add_tags": [
-          "memory",
-          "config"
-        ]
-      },
-      {
-        "contains": "importance_score",
-        "set": {
-          "event": "memory.importance_scored",
-          "level": "INFO"
-        },
-        "add_tags": [
-          "memory",
-          "scoring"
-        ]
-      }
-    ],
+    "llm-memory": [],
     "llm-context": [
       {
         "contains": "\"event\": \"context.retrieved\"",
