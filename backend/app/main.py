@@ -174,30 +174,6 @@ class JenkinsDemoRegistryPayload(BaseModel):
     values: dict[str, Any] = Field(default_factory=dict)
 
 
-class MemoryDistillationPreparePayload(BaseModel):
-    agent_id: str = ""
-    user_id: str | None = None
-    workspace_id: str | None = None
-    project_id: str | None = None
-    reason: str = ""
-    cluster_id: str | None = None
-    entry_id: str | None = None
-    top_k: int = 1
-    include_resolved: bool = False
-    distillation_status: str | None = None
-
-
-class MemoryDistillationApplyPayload(BaseModel):
-    agent_id: str = ""
-    user_id: str | None = None
-    workspace_id: str | None = None
-    project_id: str | None = None
-    reason: str = ""
-    run_id: str | None = None
-    dry_run: bool = True
-    payload: dict[str, Any] = Field(default_factory=dict)
-
-
 def _service_or_404(service_id: str):
     service = registry.get(service_id)
     if service is None:
@@ -253,6 +229,13 @@ def _runtime_env_overrides(service) -> dict[str, str]:
         # After the options: the admin key is never taken from user configuration.
         overrides.update(jenkins_admin_client.runtime_env())
     return overrides
+
+
+def _remember_memory_admin_token(service, env_overrides: dict[str, str]) -> None:
+    """The memory admin views authenticate with the token the service was started with."""
+
+    if "memory_admin" in service.capabilities:
+        memory_admin_client.remember_token(service.service_id, env_overrides)
 
 
 def _db_runtime_contract_payload() -> dict[str, Any]:
@@ -478,12 +461,43 @@ def _build_activity_response_text(fields: dict[str, Any]) -> str:
     return ""
 
 
+_MEMORY_WRITE_TOOLS = {"memory.note", "memory.save", "memory.supersede"}
+
+
+def _memory_tool_activity(entry: dict[str, Any]) -> dict[str, Any]:
+    fields = entry.get("fields") or {}
+    tool = str(fields.get("tool") or "n/d")
+    parts = [f"project={fields.get('project_id') or 'n/d'}"]
+    if fields.get("ok"):
+        for key in ("items", "mode", "count", "created", "seen_before", "type", "event_type", "best_similarity"):
+            if fields.get(key) is not None:
+                parts.append(f"{key}={fields.get(key)}")
+        if fields.get("degraded"):
+            parts.append("degraded=true")
+    else:
+        parts.append(f"error={fields.get('error_code') or 'n/d'}")
+    if fields.get("duration_ms") is not None:
+        parts.append(f"{fields.get('duration_ms')} ms")
+    return {
+        "timestamp": entry.get("timestamp"),
+        "tool": tool,
+        "kind": "write" if tool in _MEMORY_WRITE_TOOLS else "read",
+        "request_text": "",
+        "response_text": _preview_text(" | ".join(parts)),
+        "agent_id": fields.get("agent"),
+        "source_path": entry.get("source_path"),
+    }
+
+
 def _build_activity_records(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     pending_by_key: dict[tuple[str, str], list[dict[str, Any]]] = {}
     activity: list[dict[str, Any]] = []
 
     for entry in entries:
         event = str(entry.get("event") or "")
+        if "llm-memory-tool" in (entry.get("tags") or []):
+            activity.append(_memory_tool_activity(entry))
+            continue
         if event not in {"query_in", "query_out", "write_in", "write_out"}:
             continue
 
@@ -1165,97 +1179,10 @@ def service_memory_admin_audit(
 def service_memory_admin_projects(
     service_id: str,
     limit: int = Query(default=200, ge=1, le=500),
-    workspace_id: str | None = Query(default=None),
 ) -> dict[str, Any]:
     service = _memory_admin_service_or_400(service_id)
     try:
-        return memory_admin_client.get_projects(
-            service,
-            limit=limit,
-            workspace_id=workspace_id,
-        )
-    except MemoryAdminProxyError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
-
-
-@app.get("/api/services/{service_id}/memory-admin/candidates")
-def service_memory_admin_candidates(
-    service_id: str,
-    limit: int = Query(default=20, ge=1, le=200),
-    workspace_id: str | None = Query(default=None),
-    project_id: str | None = Query(default=None),
-    include_resolved: bool = Query(default=False),
-    distillation_status: str | None = Query(default=None),
-) -> dict[str, Any]:
-    service = _memory_admin_service_or_400(service_id)
-    try:
-        return memory_admin_client.get_candidates(
-            service,
-            limit=limit,
-            workspace_id=workspace_id,
-            project_id=project_id,
-            include_resolved=include_resolved,
-            distillation_status=distillation_status,
-        )
-    except MemoryAdminProxyError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
-
-
-@app.get("/api/services/{service_id}/memory-admin/distillation/runs")
-def service_memory_admin_distillation_runs(
-    service_id: str,
-    limit: int = Query(default=20, ge=1, le=200),
-    workspace_id: str | None = Query(default=None),
-    project_id: str | None = Query(default=None),
-    agent_id: str | None = Query(default=None),
-    status: str | None = Query(default=None),
-) -> dict[str, Any]:
-    service = _memory_admin_service_or_400(service_id)
-    try:
-        return memory_admin_client.get_distillation_runs(
-            service,
-            limit=limit,
-            workspace_id=workspace_id,
-            project_id=project_id,
-            agent_id=agent_id,
-            status=status,
-        )
-    except MemoryAdminProxyError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
-
-
-@app.get("/api/services/{service_id}/memory-admin/distillation/runs/{run_id}")
-def service_memory_admin_distillation_run(
-    service_id: str,
-    run_id: str,
-) -> dict[str, Any]:
-    service = _memory_admin_service_or_400(service_id)
-    try:
-        return memory_admin_client.get_distillation_run(service, run_id)
-    except MemoryAdminProxyError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
-
-
-@app.post("/api/services/{service_id}/memory-admin/distillation/prepare")
-def service_memory_admin_prepare_distillation(
-    service_id: str,
-    payload: MemoryDistillationPreparePayload,
-) -> dict[str, Any]:
-    service = _memory_admin_service_or_400(service_id)
-    try:
-        return memory_admin_client.prepare_distillation(service, payload.model_dump())
-    except MemoryAdminProxyError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
-
-
-@app.post("/api/services/{service_id}/memory-admin/distillation/apply")
-def service_memory_admin_apply_distillation(
-    service_id: str,
-    payload: MemoryDistillationApplyPayload,
-) -> dict[str, Any]:
-    service = _memory_admin_service_or_400(service_id)
-    try:
-        return memory_admin_client.apply_distillation(service, payload.model_dump())
+        return memory_admin_client.get_projects(service, limit=limit)
     except MemoryAdminProxyError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
@@ -1376,6 +1303,7 @@ def service_start(service_id: str) -> dict[str, Any]:
         if missing_options:
             missing = ", ".join(missing_options)
             raise ValueError(f"Missing required options: {missing}")
+        _remember_memory_admin_token(service, env_overrides)
         try:
             return process_manager.start(service, env_overrides=env_overrides)
         finally:
@@ -1410,6 +1338,7 @@ def service_restart(service_id: str) -> dict[str, Any]:
         if missing_options:
             missing = ", ".join(missing_options)
             raise ValueError(f"Missing required options: {missing}")
+        _remember_memory_admin_token(service, env_overrides)
         try:
             return process_manager.restart(service, env_overrides=env_overrides)
         finally:

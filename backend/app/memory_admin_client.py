@@ -1,4 +1,10 @@
-"""Local HTTP proxy client for llm-memory admin endpoints."""
+"""Read-only client for the llm-memory v2 admin endpoints (/health, /admin/audit, /admin/projects).
+
+llm-memory requires its bearer token (LLM_MEMORY_API_TOKEN) on /admin/*. The token is a
+vault secret passed to the service at start; the dashboard keeps the value it passed,
+in memory only, so the admin views keep working after the vault locks. It is never
+persisted or returned by the API.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +15,8 @@ import urllib.request
 from typing import Any
 
 from .models import ServiceDefinition
+
+TOKEN_ENV = "LLM_MEMORY_API_TOKEN"
 
 
 class MemoryAdminProxyError(RuntimeError):
@@ -23,8 +31,18 @@ class MemoryAdminProxyError(RuntimeError):
 class MemoryAdminClient:
     """Thin read-only client for llm-memory /admin/* endpoints."""
 
-    def __init__(self, *, timeout_seconds: float = 2.0):
+    def __init__(self, *, timeout_seconds: float = 5.0):
         self.timeout_seconds = timeout_seconds
+        self._tokens: dict[str, str] = {}
+
+    def remember_token(self, service_id: str, env: dict[str, str]) -> None:
+        """Keep the token the service was started with (called when the dashboard starts it)."""
+
+        token = str(env.get(TOKEN_ENV) or "").strip()
+        if token:
+            self._tokens[service_id] = token
+        else:
+            self._tokens.pop(service_id, None)
 
     def _base_url(self, service: ServiceDefinition) -> str:
         control = service.control
@@ -44,8 +62,7 @@ class MemoryAdminClient:
         return base_url.rstrip("/")
 
     def _build_url(self, service: ServiceDefinition, path: str, query: dict[str, Any] | None = None) -> str:
-        base_url = self._base_url(service)
-        endpoint = f"{base_url}/{path.lstrip('/')}"
+        endpoint = f"{self._base_url(service)}/{path.lstrip('/')}"
         params = {
             key: value
             for key, value in (query or {}).items()
@@ -55,72 +72,74 @@ class MemoryAdminClient:
             endpoint = f"{endpoint}?{urllib.parse.urlencode(params, doseq=True)}"
         return endpoint
 
-    def _get_json(self, url: str) -> dict[str, Any]:
-        request = urllib.request.Request(url, method="GET")
-        try:
-            with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            try:
-                payload = json.loads(exc.read().decode("utf-8"))
-                message = payload.get("detail") or payload.get("message") or str(exc)
-            except (UnicodeDecodeError, json.JSONDecodeError):
-                message = str(exc)
-            raise MemoryAdminProxyError(message, status_code=exc.code) from exc
-        except (urllib.error.URLError, TimeoutError, OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise MemoryAdminProxyError(f"Unable to reach llm-memory admin surface: {exc}") from exc
-
-        if not isinstance(payload, dict):
-            raise MemoryAdminProxyError("Invalid llm-memory admin response shape.")
-        return payload
-
-    def _post_json(self, url: str, body: dict[str, Any]) -> dict[str, Any]:
+    def _get_json(self, service: ServiceDefinition, path: str, query: dict[str, Any] | None = None) -> dict[str, Any]:
+        token = self._tokens.get(service.service_id)
+        if not token:
+            raise MemoryAdminProxyError(
+                "Token di LLM Memory non disponibile: avvia o riavvia il servizio dalla dashboard "
+                "(con il vault sbloccato e l'opzione LLM_MEMORY_API_TOKEN associata).",
+                status_code=409,
+            )
         request = urllib.request.Request(
-            url,
-            method="POST",
-            data=json.dumps(body, ensure_ascii=True).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            self._build_url(service, path, query),
+            method="GET",
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
         )
         try:
             with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
                 payload = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
+            message = ""
             try:
-                payload = json.loads(exc.read().decode("utf-8"))
-                message = payload.get("detail") or payload.get("message")
-                if not message and isinstance(payload.get("error"), dict):
-                    message = payload["error"].get("message")
-                message = message or str(exc)
-            except (UnicodeDecodeError, json.JSONDecodeError):
-                message = str(exc)
-            raise MemoryAdminProxyError(message, status_code=exc.code) from exc
+                body = json.loads(exc.read().decode("utf-8"))
+                error = body.get("error") if isinstance(body, dict) else None
+                message = (error.get("message") if isinstance(error, dict) else "") or body.get("detail") or ""
+            except (UnicodeDecodeError, json.JSONDecodeError, AttributeError, OSError):
+                message = ""
+            if exc.code in (401, 403):
+                raise MemoryAdminProxyError(
+                    "LLM Memory rifiuta il token della dashboard: riavvia il servizio dalla dashboard.",
+                    status_code=409,
+                ) from exc
+            raise MemoryAdminProxyError(message or f"LLM Memory ha risposto HTTP {exc.code}.",
+                                        status_code=exc.code) from exc
         except (urllib.error.URLError, TimeoutError, OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise MemoryAdminProxyError(f"Unable to reach llm-memory admin surface: {exc}") from exc
+            raise MemoryAdminProxyError(f"LLM Memory non raggiungibile: {exc}") from exc
 
         if not isinstance(payload, dict):
-            raise MemoryAdminProxyError("Invalid llm-memory admin response shape.")
+            raise MemoryAdminProxyError("Risposta non valida da LLM Memory.")
         return payload
 
-    def get_summary(self, service: ServiceDefinition) -> dict[str, Any]:
-        return self._get_json(self._build_url(service, "/admin/summary"))
-
     def get_audit(self, service: ServiceDefinition, **filters: Any) -> dict[str, Any]:
-        return self._get_json(self._build_url(service, "/admin/audit", filters))
+        return self._get_json(service, "/admin/audit", filters)
 
     def get_projects(self, service: ServiceDefinition, **filters: Any) -> dict[str, Any]:
-        return self._get_json(self._build_url(service, "/admin/projects", filters))
+        return self._get_json(service, "/admin/projects", filters)
 
-    def get_candidates(self, service: ServiceDefinition, **filters: Any) -> dict[str, Any]:
-        return self._get_json(self._build_url(service, "/admin/fast-memory/candidates", filters))
+    def get_summary(self, service: ServiceDefinition) -> dict[str, Any]:
+        """Totals and runtime settings, from /health (with diagnostics) and /admin/projects."""
 
-    def get_distillation_runs(self, service: ServiceDefinition, **filters: Any) -> dict[str, Any]:
-        return self._get_json(self._build_url(service, "/admin/fast-memory/distillation/runs", filters))
+        health = self._get_json(service, "/health")
+        projects = self._get_json(service, "/admin/projects", {"limit": 500}).get("projects") or {}
+        items = projects.get("items") or []
+        diagnostics = health.get("diagnostics") or {}
+        embedding = diagnostics.get("embedding")
 
-    def get_distillation_run(self, service: ServiceDefinition, run_id: str) -> dict[str, Any]:
-        return self._get_json(self._build_url(service, f"/admin/fast-memory/distillation/runs/{run_id}"))
+        def total(key: str) -> int:
+            return sum(int(item.get(key) or 0) for item in items if isinstance(item, dict))
 
-    def prepare_distillation(self, service: ServiceDefinition, payload: dict[str, Any]) -> dict[str, Any]:
-        return self._post_json(self._build_url(service, "/admin/fast-memory/distillation/prepare"), payload)
-
-    def apply_distillation(self, service: ServiceDefinition, payload: dict[str, Any]) -> dict[str, Any]:
-        return self._post_json(self._build_url(service, "/admin/fast-memory/distillation/apply"), payload)
+        return {
+            "status": "ok",
+            "summary": {
+                "api": health.get("api"),
+                "projects_total": len(items),
+                "memories_active": total("memories_active"),
+                "memories_closed": total("memories_closed"),
+                "episodes": total("episodes"),
+                "store_path": diagnostics.get("store_path"),
+                "episode_ttl_days": diagnostics.get("episode_ttl_days"),
+                "embedding": embedding if isinstance(embedding, dict) else None,
+                "active_embedding_version": diagnostics.get("active_embedding_version"),
+                "auth_enabled": ((diagnostics.get("transport") or {}).get("auth_enabled")),
+            },
+        }

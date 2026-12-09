@@ -35,26 +35,37 @@
   "services": {
     "llm-memory": [
       {
-        "id": "memory.compliance_reject.warn",
-        "name": "Reject compliance memoria",
+        "id": "memory.secret_rejected",
+        "name": "Segreto respinto",
         "kind": "event_count_threshold",
-        "event": "memory.compliance_reject",
+        "event": "memory.secret_rejected",
+        "window_minutes": 60,
+        "op": ">=",
+        "threshold": 1,
+        "severity": "warn",
+        "message": "Un agente ha provato a salvare un segreto in memoria: la scrittura è stata respinta."
+      },
+      {
+        "id": "memory.tool_error",
+        "name": "Errori dei tool memoria",
+        "kind": "event_count_threshold",
+        "event": "memory.tool_error",
+        "window_minutes": 10,
+        "op": ">=",
+        "threshold": 5,
+        "severity": "warn",
+        "message": "Molte chiamate ai tool di llm-memory falliscono negli ultimi 10 minuti."
+      },
+      {
+        "id": "memory.embedding_unavailable",
+        "name": "Embedding non disponibili",
+        "kind": "event_count_threshold",
+        "event": "memory.embedding_unavailable",
         "window_minutes": 10,
         "op": ">=",
         "threshold": 1,
         "severity": "warn",
-        "message": "Sono presenti reject di compliance su memory.add."
-      },
-      {
-        "id": "memory.compliance_reject.alert",
-        "name": "Reject compliance memoria multipli",
-        "kind": "event_count_threshold",
-        "event": "memory.compliance_reject",
-        "window_minutes": 10,
-        "op": ">=",
-        "threshold": 3,
-        "severity": "alert",
-        "message": "Reject di compliance ripetuti negli ultimi 10 minuti."
+        "message": "Il provider di embedding non risponde: la recall usa solo la ricerca testuale."
       }
     ],
     "llm-bitbucket-mcp": [

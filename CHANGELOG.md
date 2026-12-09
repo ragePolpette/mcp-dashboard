@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+
+- LLM Memory follows llm-memory v2 (seven tools: note, save, supersede, recall, get, list, projects). Options: `LLM_MEMORY_API_TOKEN` (vault secret, required: the same token goes in the clients), `FIREWORKS_API_KEY` (vault secret, optional: without it recall is full-text), embedding on/off, base URL, model, dimension, note lifetime. The admin view shows a summary (projects, active and closed memories, notes, embedding provider and key, active embedding version), the projects and the audit trail with a project filter; the v1 candidate queue and distillation workflow are removed, with their API routes.
+- The admin views authenticate with the token the service was started with, kept in memory by the dashboard (never persisted or returned), so they keep working after the vault locks; a restart from the dashboard refreshes it.
+- New `llm_memory_event` log parser: one `memory.tool` event per call becomes `memory.saved`, `memory.retrieved`, `memory.projects`, `memory.secret_rejected` or `memory.tool_error` (metrics and activity rows, without content); provider warnings become `memory.embedding_unavailable`. Alerts for rejected secrets, tool errors and unavailable embeddings replace the v1 compliance alerts.
+
 ### Added
 
 - DB Targets > **Classifica schema**: runs the SQL MCP schema classifier (`anon-catalog classify`) for the selected target with the SQL service environment (connection from the vault, catalog path), one run at a time, with progress, a "Valuta modello" mode that measures precision against existing verdicts, and a proposals table to accept (as proposed, as safe, as sensitive with a kind) or reject. Proposals change nothing until accepted; accepted ones become human verdicts in the anonymization catalog. API: `POST /api/sql-classifier/run`, `GET /api/sql-classifier/status`, `GET /api/sql-classifier/proposals`, `POST /api/sql-classifier/accept`, `POST /api/sql-classifier/reject`. Column keys from the browser are validated and passed after `--`, so they cannot become CLI options.

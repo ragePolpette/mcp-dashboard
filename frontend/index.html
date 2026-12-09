@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MCP Dashboard - Widget Board</title>
-  <link rel="stylesheet" href="/assets/styles.css?v=20261014-security">
+  <link rel="stylesheet" href="/assets/styles.css?v=20261209-memory-v2">
 </head>
 <body>
   <main class="layout">
@@ -234,7 +234,7 @@
         <section class="memory-admin-panel">
           <div class="memory-admin-header">
             <div>
-              <h3>Memory Admin</h3>
+              <h3>LLM Memory</h3>
               <p id="memoryAdminStatus" class="muted">Surface non caricata.</p>
             </div>
             <div class="memory-admin-actions">
@@ -247,170 +247,30 @@
         <section class="memory-admin-panel">
           <div class="memory-admin-header">
             <div>
-              <h3>Candidate Queue</h3>
-              <p id="memoryCandidatesSummary" class="muted">Nessun candidato caricato.</p>
+              <h3>Progetti</h3>
+              <p id="memoryProjectsSummary" class="muted">Nessun progetto caricato.</p>
             </div>
           </div>
           <div class="memory-admin-filters">
-            <label for="memoryCandidatesLimitInput">Limit</label>
-            <input id="memoryCandidatesLimitInput" type="number" value="20" min="1" max="200">
-            <label for="memoryCandidatesWorkspaceInput">Workspace</label>
-            <input id="memoryCandidatesWorkspaceInput" type="text" placeholder="workspace-id">
-            <label for="memoryCandidatesProjectInput">Project</label>
-            <input id="memoryCandidatesProjectInput" type="text" placeholder="project-id">
-            <label for="memoryCandidatesStatusInput">Status</label>
-            <select id="memoryCandidatesStatusInput">
-              <option value="pending" selected>pending</option>
-              <option value="summarized">summarized</option>
-              <option value="promoted">promoted</option>
-              <option value="discarded">discarded</option>
-            </select>
-            <label class="settings-toggle"><input id="memoryCandidatesIncludeResolvedInput" type="checkbox">Include resolved</label>
-            <button id="applyMemoryCandidatesBtn" type="button">Applica Candidates</button>
-            <button id="resetMemoryCandidatesBtn" type="button">Reset Candidates</button>
+            <label for="memoryProjectsLimitInput">Limit</label>
+            <input id="memoryProjectsLimitInput" type="number" value="200" min="1" max="500">
+            <button id="reloadMemoryProjectsBtn" type="button">Ricarica Progetti</button>
+            <button id="resetMemoryProjectsBtn" type="button">Reset Progetti</button>
           </div>
           <div class="query-pane memory-admin-table-pane">
             <table>
               <thead>
                 <tr>
-                  <th>Score</th>
-                  <th>Cluster</th>
-                  <th>Scope</th>
-                  <th>Signals</th>
-                  <th>Entries</th>
-                  <th>Preview</th>
-                  <th>Action</th>
+                  <th>Progetto</th>
+                  <th>Nome</th>
+                  <th>Memorie attive</th>
+                  <th>Memorie chiuse</th>
+                  <th>Note</th>
+                  <th>Aggiornato</th>
                 </tr>
               </thead>
-              <tbody id="memoryCandidatesBody"></tbody>
+              <tbody id="memoryProjectsBody"></tbody>
             </table>
-          </div>
-        </section>
-
-        <section class="memory-admin-panel">
-          <div class="memory-admin-header">
-            <div>
-              <h3>Distillation Workflow</h3>
-              <p id="memoryDistillationSummary" class="muted">Nessun pack preparato.</p>
-              <div class="memory-admin-status-row">
-                <span id="memoryDistillationStateBadge" class="memory-admin-status-chip idle">idle</span>
-                <span id="memoryDistillationGuardrail" class="memory-admin-inline-hint">Prepare una run per abilitare preview e apply.</span>
-              </div>
-            </div>
-            <div class="memory-admin-actions">
-              <button id="resetMemoryDistillationBtn" type="button">Reset Workflow</button>
-            </div>
-          </div>
-          <div class="memory-admin-filters">
-            <label for="memoryDistillationAgentInput">Agent</label>
-            <input id="memoryDistillationAgentInput" type="text" value="dashboard-operator" placeholder="dashboard-operator">
-            <label for="memoryDistillationUserInput">User</label>
-            <input id="memoryDistillationUserInput" type="text" placeholder="user-id">
-            <label for="memoryDistillationWorkspaceInput">Workspace</label>
-            <input id="memoryDistillationWorkspaceInput" type="text" placeholder="workspace-id">
-            <label for="memoryDistillationProjectInput">Project</label>
-            <input id="memoryDistillationProjectInput" type="text" placeholder="project-id">
-            <label for="memoryDistillationReasonInput">Reason</label>
-            <input id="memoryDistillationReasonInput" type="text" placeholder="prepare/apply from dashboard">
-          </div>
-          <div class="memory-admin-grid-two">
-            <div class="query-pane memory-admin-table-pane">
-              <div class="memory-admin-subheader">
-                <strong>Prepared Pack</strong>
-              </div>
-              <pre id="memoryDistillationPreparedPre" class="message-preview"></pre>
-            </div>
-            <div class="query-pane memory-admin-table-pane">
-              <div class="memory-admin-subheader">
-                <strong>Agent Output JSON</strong>
-                <div class="memory-admin-actions">
-                  <label class="settings-toggle"><input id="memoryDistillationDryRunInput" type="checkbox" checked>Dry run</label>
-                  <button id="previewMemoryDistillationApplyBtn" type="button">Preview Apply</button>
-                  <button id="applyMemoryDistillationBtn" type="button">Apply</button>
-                </div>
-              </div>
-              <textarea id="memoryDistillationOutputInput" class="memory-admin-textarea" placeholder='{"decisions":[...]}'></textarea>
-            </div>
-          </div>
-        </section>
-
-        <section class="memory-admin-panel">
-          <div class="memory-admin-header">
-            <div>
-              <h3>Distillation Runs</h3>
-              <p id="memoryDistillationRunsSummary" class="muted">Nessuna run caricata.</p>
-            </div>
-            <div class="memory-admin-actions">
-              <button id="reloadMemoryDistillationRunDetailBtn" type="button">Ricarica Detail</button>
-              <button id="reloadMemoryDistillationRunsBtn" type="button">Ricarica Runs</button>
-              <button id="resetMemoryDistillationRunsBtn" type="button">Reset Runs</button>
-            </div>
-          </div>
-          <div class="memory-admin-filters">
-            <label for="memoryDistillationRunsLimitInput">Limit</label>
-            <input id="memoryDistillationRunsLimitInput" type="number" value="20" min="1" max="200">
-            <label for="memoryDistillationRunsWorkspaceInput">Workspace</label>
-            <input id="memoryDistillationRunsWorkspaceInput" type="text" placeholder="workspace-id">
-            <label for="memoryDistillationRunsProjectInput">Project</label>
-            <input id="memoryDistillationRunsProjectInput" type="text" placeholder="project-id">
-            <label for="memoryDistillationRunsAgentInput">Agent</label>
-            <input id="memoryDistillationRunsAgentInput" type="text" placeholder="agent-id">
-            <label for="memoryDistillationRunsStatusInput">Status</label>
-            <select id="memoryDistillationRunsStatusInput">
-              <option value="">all</option>
-              <option value="prepared">prepared</option>
-              <option value="reviewed">reviewed</option>
-              <option value="applied">applied</option>
-            </select>
-          </div>
-          <div class="memory-admin-grid-two">
-            <div class="query-pane memory-admin-table-pane">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Run</th>
-                    <th>Status</th>
-                    <th>Scope</th>
-                    <th>Counts</th>
-                    <th>Updated</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody id="memoryDistillationRunsBody"></tbody>
-              </table>
-            </div>
-            <div class="query-pane memory-admin-table-pane">
-              <div class="memory-admin-subheader">
-                <strong>Run Detail</strong>
-              </div>
-              <div id="memoryDistillationRunDetailMeta" class="advanced-summary-grid"></div>
-              <div class="memory-admin-run-detail-grid">
-                <section class="memory-admin-run-detail-section">
-                  <h4>Reason</h4>
-                  <pre id="memoryDistillationRunReasonPre" class="message-preview"></pre>
-                </section>
-                <section class="memory-admin-run-detail-section">
-                  <h4>Clusters</h4>
-                  <pre id="memoryDistillationRunClustersPre" class="message-preview"></pre>
-                </section>
-                <section class="memory-admin-run-detail-section">
-                  <h4>Source Entries</h4>
-                  <pre id="memoryDistillationRunSourcesPre" class="message-preview"></pre>
-                </section>
-                <section class="memory-admin-run-detail-section">
-                  <h4>Prepared Candidates</h4>
-                  <pre id="memoryDistillationRunPreparedPre" class="message-preview"></pre>
-                </section>
-                <section class="memory-admin-run-detail-section">
-                  <h4>Apply Result</h4>
-                  <pre id="memoryDistillationRunApplyPre" class="message-preview"></pre>
-                </section>
-                <section class="memory-admin-run-detail-section">
-                  <h4>Raw JSON</h4>
-                  <pre id="memoryDistillationRunDetailPre" class="message-preview"></pre>
-                </section>
-              </div>
-            </div>
           </div>
         </section>
 
@@ -425,13 +285,15 @@
             <label for="memoryAuditLimitInput">Limit</label>
             <input id="memoryAuditLimitInput" type="number" value="50" min="1" max="500">
             <label for="memoryAuditActionInput">Action</label>
-            <input id="memoryAuditActionInput" type="text" placeholder="export, import, add">
+            <input id="memoryAuditActionInput" type="text" placeholder="note, save, supersede, create_project">
             <label for="memoryAuditActorInput">Actor</label>
-            <input id="memoryAuditActorInput" type="text" placeholder="agent-id">
+            <input id="memoryAuditActorInput" type="text" placeholder="claude-code">
+            <label for="memoryAuditProjectInput">Progetto</label>
+            <input id="memoryAuditProjectInput" type="text" placeholder="project-id">
             <label for="memoryAuditReasonInput">Reason</label>
-            <input id="memoryAuditReasonInput" type="text" placeholder="manual_export">
+            <input id="memoryAuditReasonInput" type="text" placeholder="secret_detected">
             <label for="memoryAuditSinceInput">Since</label>
-            <input id="memoryAuditSinceInput" type="text" placeholder="2026-03-26T10:00:00Z">
+            <input id="memoryAuditSinceInput" type="text" placeholder="2026-12-01T00:00:00Z">
             <button id="applyMemoryAuditBtn" type="button">Applica Audit</button>
             <button id="resetMemoryAuditBtn" type="button">Reset Audit</button>
           </div>
@@ -442,44 +304,13 @@
                   <th>Time</th>
                   <th>Action</th>
                   <th>Actor</th>
+                  <th>Progetto</th>
+                  <th>Esito</th>
                   <th>Entry</th>
-                  <th>Reason</th>
-                  <th>Preview</th>
+                  <th>Dettagli</th>
                 </tr>
               </thead>
               <tbody id="memoryAuditBody"></tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="memory-admin-panel">
-          <div class="memory-admin-header">
-            <div>
-              <h3>Projects</h3>
-              <p id="memoryProjectsSummary" class="muted">Nessun progetto caricato.</p>
-            </div>
-          </div>
-          <div class="memory-admin-filters">
-            <label for="memoryProjectsLimitInput">Limit</label>
-            <input id="memoryProjectsLimitInput" type="number" value="50" min="1" max="500">
-            <label for="memoryProjectsWorkspaceInput">Workspace</label>
-            <input id="memoryProjectsWorkspaceInput" type="text" placeholder="workspace-id">
-            <button id="reloadMemoryProjectsBtn" type="button">Ricarica Progetti</button>
-            <button id="resetMemoryProjectsBtn" type="button">Reset Progetti</button>
-          </div>
-          <div class="query-pane memory-admin-table-pane">
-            <table>
-              <thead>
-                <tr>
-                  <th>Project</th>
-                  <th>Workspace</th>
-                  <th>Name</th>
-                  <th>Active</th>
-                  <th>Total</th>
-                  <th>Updated</th>
-                </tr>
-              </thead>
-              <tbody id="memoryProjectsBody"></tbody>
             </table>
           </div>
         </section>
@@ -535,8 +366,8 @@
     </section>
   </main>
 
-  <script src="/assets/app.js?v=20261014-security"></script>
-  <script src="/assets/sql-connections.js?v=20261014-security"></script>
+  <script src="/assets/app.js?v=20261209-memory-v2"></script>
+  <script src="/assets/sql-connections.js?v=20261209-memory-v2"></script>
 </body>
 </html>
 

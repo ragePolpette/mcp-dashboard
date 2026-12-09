@@ -85,50 +85,11 @@ const reloadAlertsBtn = document.getElementById("reloadAlertsBtn");
 const memoryAdminStatus = document.getElementById("memoryAdminStatus");
 const memoryAdminSummaryGrid = document.getElementById("memoryAdminSummaryGrid");
 const reloadMemoryAdminBtn = document.getElementById("reloadMemoryAdminBtn");
-const memoryCandidatesSummary = document.getElementById("memoryCandidatesSummary");
-const memoryCandidatesLimitInput = document.getElementById("memoryCandidatesLimitInput");
-const memoryCandidatesWorkspaceInput = document.getElementById("memoryCandidatesWorkspaceInput");
-const memoryCandidatesProjectInput = document.getElementById("memoryCandidatesProjectInput");
-const memoryCandidatesStatusInput = document.getElementById("memoryCandidatesStatusInput");
-const memoryCandidatesIncludeResolvedInput = document.getElementById("memoryCandidatesIncludeResolvedInput");
-const applyMemoryCandidatesBtn = document.getElementById("applyMemoryCandidatesBtn");
-const resetMemoryCandidatesBtn = document.getElementById("resetMemoryCandidatesBtn");
-const memoryCandidatesBody = document.getElementById("memoryCandidatesBody");
-const memoryDistillationSummary = document.getElementById("memoryDistillationSummary");
-const memoryDistillationStateBadge = document.getElementById("memoryDistillationStateBadge");
-const memoryDistillationGuardrail = document.getElementById("memoryDistillationGuardrail");
-const memoryDistillationAgentInput = document.getElementById("memoryDistillationAgentInput");
-const memoryDistillationUserInput = document.getElementById("memoryDistillationUserInput");
-const memoryDistillationWorkspaceInput = document.getElementById("memoryDistillationWorkspaceInput");
-const memoryDistillationProjectInput = document.getElementById("memoryDistillationProjectInput");
-const memoryDistillationReasonInput = document.getElementById("memoryDistillationReasonInput");
-const memoryDistillationPreparedPre = document.getElementById("memoryDistillationPreparedPre");
-const memoryDistillationOutputInput = document.getElementById("memoryDistillationOutputInput");
-const memoryDistillationDryRunInput = document.getElementById("memoryDistillationDryRunInput");
-const previewMemoryDistillationApplyBtn = document.getElementById("previewMemoryDistillationApplyBtn");
-const applyMemoryDistillationBtn = document.getElementById("applyMemoryDistillationBtn");
-const resetMemoryDistillationBtn = document.getElementById("resetMemoryDistillationBtn");
-const memoryDistillationRunsSummary = document.getElementById("memoryDistillationRunsSummary");
-const memoryDistillationRunsLimitInput = document.getElementById("memoryDistillationRunsLimitInput");
-const memoryDistillationRunsWorkspaceInput = document.getElementById("memoryDistillationRunsWorkspaceInput");
-const memoryDistillationRunsProjectInput = document.getElementById("memoryDistillationRunsProjectInput");
-const memoryDistillationRunsAgentInput = document.getElementById("memoryDistillationRunsAgentInput");
-const memoryDistillationRunsStatusInput = document.getElementById("memoryDistillationRunsStatusInput");
-const reloadMemoryDistillationRunDetailBtn = document.getElementById("reloadMemoryDistillationRunDetailBtn");
-const reloadMemoryDistillationRunsBtn = document.getElementById("reloadMemoryDistillationRunsBtn");
-const resetMemoryDistillationRunsBtn = document.getElementById("resetMemoryDistillationRunsBtn");
-const memoryDistillationRunsBody = document.getElementById("memoryDistillationRunsBody");
-const memoryDistillationRunDetailMeta = document.getElementById("memoryDistillationRunDetailMeta");
-const memoryDistillationRunReasonPre = document.getElementById("memoryDistillationRunReasonPre");
-const memoryDistillationRunClustersPre = document.getElementById("memoryDistillationRunClustersPre");
-const memoryDistillationRunSourcesPre = document.getElementById("memoryDistillationRunSourcesPre");
-const memoryDistillationRunPreparedPre = document.getElementById("memoryDistillationRunPreparedPre");
-const memoryDistillationRunApplyPre = document.getElementById("memoryDistillationRunApplyPre");
-const memoryDistillationRunDetailPre = document.getElementById("memoryDistillationRunDetailPre");
 const memoryAuditSummary = document.getElementById("memoryAuditSummary");
 const memoryAuditLimitInput = document.getElementById("memoryAuditLimitInput");
 const memoryAuditActionInput = document.getElementById("memoryAuditActionInput");
 const memoryAuditActorInput = document.getElementById("memoryAuditActorInput");
+const memoryAuditProjectInput = document.getElementById("memoryAuditProjectInput");
 const memoryAuditReasonInput = document.getElementById("memoryAuditReasonInput");
 const memoryAuditSinceInput = document.getElementById("memoryAuditSinceInput");
 const applyMemoryAuditBtn = document.getElementById("applyMemoryAuditBtn");
@@ -136,7 +97,6 @@ const resetMemoryAuditBtn = document.getElementById("resetMemoryAuditBtn");
 const memoryAuditBody = document.getElementById("memoryAuditBody");
 const memoryProjectsSummary = document.getElementById("memoryProjectsSummary");
 const memoryProjectsLimitInput = document.getElementById("memoryProjectsLimitInput");
-const memoryProjectsWorkspaceInput = document.getElementById("memoryProjectsWorkspaceInput");
 const reloadMemoryProjectsBtn = document.getElementById("reloadMemoryProjectsBtn");
 const resetMemoryProjectsBtn = document.getElementById("resetMemoryProjectsBtn");
 const memoryProjectsBody = document.getElementById("memoryProjectsBody");
@@ -404,51 +364,6 @@ function defaultMemoryAdminState() {
   return {
     summary: null,
     summaryError: "",
-    candidates: {
-      count: 0,
-      limit: 20,
-      source_count: 0,
-      cluster_count: 0,
-      filters: {
-        workspace_id: "",
-        project_id: "",
-        include_resolved: false,
-        distillation_status: "pending"
-      },
-      items: []
-    },
-    candidatesError: "",
-    distillation: {
-      operator: {
-        agent_id: "dashboard-operator",
-        user_id: "",
-        workspace_id: "",
-        project_id: "",
-        reason: ""
-      },
-      prepared: null,
-      preparedClusterId: "",
-      preparedError: "",
-      applyDraft: "",
-      applyResult: null,
-      applyError: "",
-      dryRun: true,
-      currentRunId: ""
-    },
-    runs: {
-      count: 0,
-      limit: 20,
-      filters: {
-        status: "",
-        workspace_id: "",
-        project_id: "",
-        agent_id: ""
-      },
-      items: [],
-      selectedRunId: "",
-      selectedRun: null
-    },
-    runsError: "",
     audit: {
       count: 0,
       limit: 50,
@@ -456,15 +371,15 @@ function defaultMemoryAdminState() {
         action: "",
         actor: "",
         reason: "",
-        since: ""
+        since: "",
+        project_id: ""
       },
       items: []
     },
     auditError: "",
     projects: {
       count: 0,
-      limit: 50,
-      workspace_id: "",
+      limit: 200,
       items: []
     },
     projectsError: ""
@@ -1060,12 +975,6 @@ function clearMemoryAuditRows() {
   }
 }
 
-function clearMemoryCandidateRows() {
-  while (memoryCandidatesBody.firstChild) {
-    memoryCandidatesBody.removeChild(memoryCandidatesBody.firstChild);
-  }
-}
-
 function clearMemoryProjectRows() {
   while (memoryProjectsBody.firstChild) {
     memoryProjectsBody.removeChild(memoryProjectsBody.firstChild);
@@ -1139,29 +1048,26 @@ function renderMemoryAdminSummaryCards(serviceId) {
 
   const summary = state.summary;
   if (!summary) {
-    memoryAdminSummaryGrid.appendChild(createSummaryCard("Summary", "n/d"));
+    memoryAdminSummaryGrid.appendChild(createSummaryCard("Riepilogo", "n/d"));
     return;
   }
 
-  const counts = summary.counts || {};
-  const scopes = summary.scopes || {};
-  const settings = summary.settings || {};
-  const embedding = summary.embedding?.active_version || null;
-
+  const embedding = summary.embedding || null;
   const cards = [
-    ["Entries attive", String(counts.active_entries ?? "n/d")],
-    ["Entries invalidated", String(counts.invalidated_entries ?? "n/d")],
-    ["Projects", String(counts.projects_total ?? "n/d")],
-    ["Audit events", String(counts.audit_events_total ?? "n/d")],
-    ["Scope attivi", `Project ${scopes.project ?? "n/d"} | Workspace ${scopes.workspace ?? "n/d"} | Global ${scopes.global ?? "n/d"}`],
-    ["Settings", `Encryption ${settings.encryption_enabled ? "ON" : "OFF"} | Multi-project ${settings.multi_project_enabled ? "ON" : "OFF"}`],
+    ["Progetti", String(summary.projects_total ?? "n/d")],
+    ["Memorie attive", String(summary.memories_active ?? "n/d")],
+    ["Memorie chiuse", String(summary.memories_closed ?? "n/d")],
+    ["Note (episodi)", String(summary.episodes ?? "n/d")],
     [
       "Embedding",
       embedding
-        ? `${embedding.provider_id || "provider"} | ${embedding.model_id || "model"} | dim ${embedding.dimension ?? "n/d"}`
-        : "Nessuna versione attiva"
+        ? `${embedding.provider || "provider"} | ${embedding.model || "model"} | dim ${embedding.dim ?? "n/d"}`
+        : "Spenti: ricerca solo testuale"
     ],
-    ["Latest audit", summary.latest_audit_at ? formatTimestamp(summary.latest_audit_at) : "n/d"]
+    ["Chiave provider", embedding ? (embedding.key_present ? "Presente" : "Mancante: ricerca solo testuale") : "n/d"],
+    ["Versione embedding attiva", summary.active_embedding_version || "Nessuna (ancora da indicizzare)"],
+    ["Durata note", summary.episode_ttl_days != null ? `${summary.episode_ttl_days} giorni` : "n/d"],
+    ["Archivio", summary.store_path || "n/d"]
   ];
 
   for (const [label, value] of cards) {
@@ -1169,371 +1075,18 @@ function renderMemoryAdminSummaryCards(serviceId) {
   }
 }
 
-function renderMemoryCandidatesTable(serviceId) {
-  const state = getMemoryAdminState(serviceId);
-  clearMemoryCandidateRows();
-
-  if (state.candidatesError) {
-    memoryCandidatesSummary.textContent = `Errore candidates: ${state.candidatesError}`;
-    appendEmptyTableRow(memoryCandidatesBody, 7, "Impossibile caricare la candidate queue.");
-    return;
+function memoryAuditOutcome(item) {
+  const payload = item.payload || {};
+  if (payload.outcome) {
+    return payload.reason_code ? `${payload.outcome} (${payload.reason_code})` : payload.outcome;
   }
-
-  const candidates = state.candidates || {
-    count: 0,
-    limit: 20,
-    source_count: 0,
-    cluster_count: 0,
-    filters: {},
-    items: []
-  };
-  const filters = candidates.filters || {};
-  memoryCandidatesSummary.textContent =
-    `Candidati: ${candidates.count || 0} | Pool ${candidates.source_count || 0} | Cluster ${candidates.cluster_count || 0}` +
-    `${filters.workspace_id ? ` | Workspace ${filters.workspace_id}` : ""}` +
-    `${filters.project_id ? ` | Project ${filters.project_id}` : ""}` +
-    `${filters.include_resolved ? " | Include resolved" : ""}` +
-    `${filters.distillation_status ? ` | Status ${filters.distillation_status}` : ""}`;
-
-  if (!Array.isArray(candidates.items) || candidates.items.length === 0) {
-    appendEmptyTableRow(memoryCandidatesBody, 7, "Nessun candidato disponibile per i filtri correnti.");
-    return;
+  if (item.action === "supersede") {
+    return "closed";
   }
-
-  const frag = document.createDocumentFragment();
-  for (const item of candidates.items) {
-    const tr = document.createElement("tr");
-
-    const scoreTd = document.createElement("td");
-    scoreTd.textContent = typeof item.candidate_score === "number" ? item.candidate_score.toFixed(3) : "n/d";
-
-    const clusterTd = document.createElement("td");
-    const clusterWrap = document.createElement("div");
-    clusterWrap.className = "memory-admin-stack";
-    const clusterId = document.createElement("div");
-    clusterId.textContent = item.cluster_id || "n/d";
-    applyTooltip(clusterId, item.cluster_key || item.cluster_id || "Cluster non disponibile");
-    const clusterKind = document.createElement("div");
-    clusterKind.className = "muted";
-    clusterKind.textContent = item.representative_kind || item.representative_event_type || "n/d";
-    clusterWrap.append(clusterId, clusterKind);
-    clusterTd.appendChild(clusterWrap);
-
-    const scopeTd = document.createElement("td");
-    const scopeWrap = document.createElement("div");
-    scopeWrap.className = "memory-admin-stack";
-    for (const value of [item.product_area, item.component, item.feature].filter(Boolean)) {
-      const chip = document.createElement("span");
-      chip.className = "memory-admin-chip";
-      chip.textContent = value;
-      scopeWrap.appendChild(chip);
-    }
-    if (!scopeWrap.childNodes.length) {
-      scopeWrap.textContent = "n/d";
-    }
-    scopeTd.appendChild(scopeWrap);
-
-    const signalsTd = document.createElement("td");
-    const signalsWrap = document.createElement("div");
-    signalsWrap.className = "memory-admin-stack";
-    const signalMeta = document.createElement("div");
-    signalMeta.textContent =
-      `members ${item.member_count ?? "n/d"} | recurrence ${item.recurrence_total ?? "n/d"} | sessions ${item.distinct_session_count ?? "n/d"}`;
-    signalsWrap.appendChild(signalMeta);
-    const reasonsWrap = document.createElement("div");
-    reasonsWrap.className = "memory-admin-chip-list";
-    for (const reason of Array.isArray(item.reasons) ? item.reasons : []) {
-      const chip = document.createElement("span");
-      chip.className = "memory-admin-chip";
-      chip.textContent = reason;
-      reasonsWrap.appendChild(chip);
-    }
-    if (reasonsWrap.childNodes.length) {
-      signalsWrap.appendChild(reasonsWrap);
-    }
-    signalsTd.appendChild(signalsWrap);
-
-    const entriesTd = document.createElement("td");
-    const entriesWrap = document.createElement("div");
-    entriesWrap.className = "memory-admin-stack";
-    const entryMeta = document.createElement("div");
-    entryMeta.textContent = `anchor ${item.representative_entry_id || "n/d"} | unresolved ${item.unresolved_count ?? "n/d"}`;
-    entriesWrap.appendChild(entryMeta);
-    const entryIds = document.createElement("div");
-    entryIds.className = "muted";
-    entryIds.textContent = Array.isArray(item.member_entry_ids) ? item.member_entry_ids.join(", ") : "n/d";
-    entriesWrap.appendChild(entryIds);
-    entriesTd.appendChild(entriesWrap);
-
-    const previewTd = document.createElement("td");
-    const previewPre = document.createElement("pre");
-    previewPre.className = "message-preview";
-    previewPre.textContent = item.content_preview || "";
-    previewTd.appendChild(previewPre);
-
-    const actionTd = document.createElement("td");
-    const prepareBtn = document.createElement("button");
-    prepareBtn.type = "button";
-    prepareBtn.textContent = "Prepare";
-    prepareBtn.addEventListener("click", () => prepareDistillationForCluster(serviceId, item.cluster_id));
-    actionTd.appendChild(prepareBtn);
-
-    tr.append(scoreTd, clusterTd, scopeTd, signalsTd, entriesTd, previewTd, actionTd);
-    frag.appendChild(tr);
+  if (item.action === "expire_episodes") {
+    return `${payload.count ?? 0} expired`;
   }
-
-  memoryCandidatesBody.appendChild(frag);
-}
-
-function getMemoryDistillationStatusMeta(status) {
-  switch (String(status || "").trim().toLowerCase()) {
-    case "prepared":
-      return { key: "prepared", label: "prepared" };
-    case "reviewed":
-      return { key: "reviewed", label: "reviewed" };
-    case "applied":
-      return { key: "applied", label: "applied" };
-    case "blocked":
-      return { key: "blocked", label: "blocked" };
-    case "error":
-      return { key: "error", label: "error" };
-    default:
-      return { key: "idle", label: "idle" };
-  }
-}
-
-function renderMemoryDistillationStatusChip(target, status) {
-  if (!target) {
-    return;
-  }
-  const meta = getMemoryDistillationStatusMeta(status);
-  target.className = `memory-admin-status-chip ${meta.key}`;
-  target.textContent = meta.label;
-}
-function renderMemoryDistillationPanel(serviceId) {
-  const state = getMemoryAdminState(serviceId);
-  const distillation = state.distillation || {};
-  const prepared = distillation.prepared;
-  const applyResult = distillation.applyResult;
-  const activeRunId = String(distillation.currentRunId || prepared?.run_id || "").trim();
-  const hasDraft = Boolean(String(distillation.applyDraft || "").trim());
-
-  let status = activeRunId ? "prepared" : "idle";
-  let statusText = activeRunId
-    ? `Run attiva ${activeRunId}.`
-    : "Nessun pack preparato.";
-  let guardrailText = activeRunId
-    ? "Workflow pronto: puoi fare preview o apply sulla run attiva."
-    : "Prepare una run o fai bind da Distillation Runs prima di procedere.";
-
-  if (distillation.preparedError) {
-    status = /FAST_MEMORY_AGENT_DISTILLATION_ENABLED/i.test(distillation.preparedError) ? "blocked" : "error";
-    statusText = `Errore prepare: ${distillation.preparedError}`;
-    guardrailText = status === "blocked"
-      ? "Abilita FAST_MEMORY_AGENT_DISTILLATION_ENABLED nel backend llm-memory per preparare pack agentici."
-      : "Correggi l'errore di prepare prima di continuare.";
-  } else if (distillation.applyError) {
-    status = /FAST_MEMORY_AGENT_DISTILLATION_APPLY_ENABLED/i.test(distillation.applyError) ? "blocked" : "error";
-    statusText = `Errore apply: ${distillation.applyError}`;
-    guardrailText = status === "blocked"
-      ? "Abilita FAST_MEMORY_AGENT_DISTILLATION_APPLY_ENABLED nel backend llm-memory per applicare output agentici."
-      : "Correggi l'errore di apply o rivedi il JSON prima di riprovare.";
-  } else if (applyResult && applyResult.success) {
-    status = applyResult.dry_run ? "reviewed" : "applied";
-    statusText = applyResult.dry_run
-      ? `Preview apply completata su ${applyResult.count || 0} decisioni${activeRunId ? ` | run ${activeRunId}` : ""}.`
-      : `Apply completato su ${applyResult.count || 0} decisioni${activeRunId ? ` | run ${activeRunId}` : ""}.`;
-    guardrailText = applyResult.dry_run
-      ? "Preview completata: puoi rivedere l'output e applicarlo davvero quando sei pronto."
-      : "Run applicata: ricarica candidates, audit e projects per vedere lo stato aggiornato.";
-  } else if (prepared) {
-    status = "prepared";
-    statusText = `Prepared ${prepared.prepared_count || 0} candidati` +
-      `${distillation.preparedClusterId ? ` | cluster ${distillation.preparedClusterId}` : ""}` +
-      `${activeRunId ? ` | run ${activeRunId}` : ""}`;
-    guardrailText = hasDraft
-      ? "Pack pronto e JSON presente: usa Preview Apply per controllare il risultato prima dell'apply reale."
-      : "Pack pronto: incolla l'output JSON dell'agente per eseguire preview o apply.";
-  }
-
-  const applyBlocked = !activeRunId || !hasDraft;
-  const applyHint = !activeRunId
-    ? "Prepare o fai bind di una run prima di usare preview/apply."
-    : (!hasDraft ? "Incolla l'output JSON dell'agente prima di usare preview/apply." : "");
-
-  memoryDistillationSummary.textContent = statusText;
-  memoryDistillationGuardrail.textContent = applyHint || guardrailText;
-  renderMemoryDistillationStatusChip(memoryDistillationStateBadge, status);
-  previewMemoryDistillationApplyBtn.disabled = applyBlocked;
-  applyMemoryDistillationBtn.disabled = applyBlocked;
-  previewMemoryDistillationApplyBtn.title = applyHint;
-  applyMemoryDistillationBtn.title = applyHint;
-  memoryDistillationPreparedPre.textContent = prepared
-    ? JSON.stringify(
-        {
-          run_id: prepared.run_id || activeRunId || null,
-          prepared_count: prepared.prepared_count,
-          reason: prepared.reason,
-          protection: prepared.protection,
-          candidates: prepared.candidates,
-          contract: prepared.contract,
-          prompt: prepared.prompt
-        },
-        null,
-        2
-      )
-    : "";
-  if (document.activeElement !== memoryDistillationOutputInput) {
-    memoryDistillationOutputInput.value = distillation.applyDraft || "";
-  }
-  memoryDistillationDryRunInput.checked = distillation.dryRun !== false;
-}
-function clearMemoryDistillationRunsRows() {
-  memoryDistillationRunsBody.innerHTML = "";
-}
-
-function renderMemoryDistillationRunDetail(run) {
-  memoryDistillationRunDetailMeta.innerHTML = "";
-  if (!run) {
-    memoryDistillationRunReasonPre.textContent = "";
-    memoryDistillationRunClustersPre.textContent = "";
-    memoryDistillationRunSourcesPre.textContent = "";
-    memoryDistillationRunPreparedPre.textContent = "";
-    memoryDistillationRunApplyPre.textContent = "";
-    memoryDistillationRunDetailPre.textContent = "";
-    return;
-  }
-
-  const cards = [
-    ["Run", run.id || "n/d"],
-    ["Status", run.status || "n/d"],
-    ["Agent", run.agent_id || "n/d"],
-    ["Workspace", run.workspace_id || "n/d"],
-    ["Project", run.project_id || "n/d"],
-    ["Prepared", formatTimestamp(run.prepared_at)],
-    ["Reviewed", formatTimestamp(run.reviewed_at)],
-    ["Applied", formatTimestamp(run.applied_at)],
-  ];
-  for (const [label, value] of cards) {
-    memoryDistillationRunDetailMeta.appendChild(createSummaryCard(label, value));
-  }
-
-  memoryDistillationRunReasonPre.textContent = run.reason || "";
-  memoryDistillationRunClustersPre.textContent = Array.isArray(run.cluster_ids) && run.cluster_ids.length
-    ? run.cluster_ids.join("\n")
-    : "";
-  memoryDistillationRunSourcesPre.textContent = Array.isArray(run.source_entry_ids) && run.source_entry_ids.length
-    ? run.source_entry_ids.join("\n")
-    : "";
-
-  const preparedPayload = run.prepared_payload && typeof run.prepared_payload === "object"
-    ? {
-        prepared_count: run.prepared_count ?? 0,
-        prompt: run.prepared_payload.prompt || null,
-        contract: run.prepared_payload.contract || null,
-        candidates: run.prepared_payload.candidates || [],
-      }
-    : null;
-  const applyPayload = run.apply_result_payload && typeof run.apply_result_payload === "object"
-    ? {
-        apply_result_count: run.apply_result_count ?? 0,
-        results: run.apply_result_payload.results || [],
-      }
-    : null;
-
-  memoryDistillationRunPreparedPre.textContent = preparedPayload
-    ? JSON.stringify(preparedPayload, null, 2)
-    : "";
-  memoryDistillationRunApplyPre.textContent = applyPayload
-    ? JSON.stringify(applyPayload, null, 2)
-    : "";
-  memoryDistillationRunDetailPre.textContent = JSON.stringify(run, null, 2);
-}
-
-async function selectMemoryDistillationRun(serviceId, runId) {
-  if (!runId) {
-    return;
-  }
-  await loadMemoryDistillationRunDetail(serviceId, runId);
-  const state = getMemoryAdminState(serviceId);
-  const selectedRun = state.runs?.selectedRun || null;
-  state.distillation = {
-    ...(state.distillation || {}),
-    currentRunId: runId,
-    prepared: selectedRun?.prepared_payload || state.distillation?.prepared || null,
-    preparedClusterId: Array.isArray(selectedRun?.cluster_ids) && selectedRun.cluster_ids.length === 1
-      ? selectedRun.cluster_ids[0]
-      : (state.distillation?.preparedClusterId || "")
-  };
-  syncMemoryDistillationInputsFromState(serviceId);
-  renderMemoryAdminForAdvanced(serviceId);
-}
-
-function renderMemoryDistillationRunsPanel(serviceId) {
-  const state = getMemoryAdminState(serviceId);
-  clearMemoryDistillationRunsRows();
-
-  if (state.runsError) {
-    memoryDistillationRunsSummary.textContent = `Errore runs: ${state.runsError}`;
-    memoryDistillationRunDetailPre.textContent = "";
-    appendEmptyTableRow(memoryDistillationRunsBody, 6, "Impossibile caricare la run history.");
-    return;
-  }
-
-  const runs = state.runs || { count: 0, limit: 20, filters: {}, items: [], selectedRunId: "", selectedRun: null };
-  const filters = runs.filters || {};
-  memoryDistillationRunsSummary.textContent = `Runs: ${runs.count || 0} | Limit ${runs.limit || 20}` +
-    `${filters.workspace_id ? ` | Workspace ${filters.workspace_id}` : ""}` +
-    `${filters.project_id ? ` | Project ${filters.project_id}` : ""}` +
-    `${filters.agent_id ? ` | Agent ${filters.agent_id}` : ""}` +
-    `${filters.status ? ` | Status ${filters.status}` : ""}`;
-  renderMemoryDistillationRunDetail(runs.selectedRun || null);
-
-  if (!Array.isArray(runs.items) || runs.items.length === 0) {
-    appendEmptyTableRow(memoryDistillationRunsBody, 6, "Nessuna run per i filtri correnti.");
-    return;
-  }
-
-  const frag = document.createDocumentFragment();
-  for (const item of runs.items) {
-    const tr = document.createElement("tr");
-    if (runs.selectedRunId && item.id === runs.selectedRunId) {
-      tr.className = "memory-admin-row-selected";
-    }
-
-    const runTd = document.createElement("td");
-    runTd.textContent = item.id || "n/d";
-
-    const statusTd = document.createElement("td");
-    const statusChip = document.createElement("span");
-    renderMemoryDistillationStatusChip(statusChip, item.status || "idle");
-    statusTd.appendChild(statusChip);
-
-    const scopeTd = document.createElement("td");
-    scopeTd.textContent = `${item.workspace_id || "n/d"} / ${item.project_id || "n/d"}`;
-
-    const countsTd = document.createElement("td");
-    countsTd.textContent = `clusters ${(item.cluster_ids || []).length} | entries ${(item.source_entry_ids || []).length} | prepared ${item.prepared_count ?? 0}`;
-
-    const updatedTd = document.createElement("td");
-    updatedTd.textContent = formatTimestamp(item.updated_at);
-    applyTooltip(updatedTd, item.updated_at || "Timestamp non disponibile");
-
-    const actionTd = document.createElement("td");
-    const openBtn = document.createElement("button");
-    openBtn.type = "button";
-    const isActiveRun = Boolean(runs.selectedRunId && item.id === runs.selectedRunId);
-    openBtn.textContent = isActiveRun ? "Bound" : "Bind";
-    openBtn.disabled = isActiveRun;
-    openBtn.title = isActiveRun ? "Questa run e' gia' attiva nel workflow." : "Usa questa run come contesto attivo del workflow.";
-    openBtn.addEventListener("click", () => selectMemoryDistillationRun(serviceId, item.id));
-    actionTd.appendChild(openBtn);
-
-    tr.append(runTd, statusTd, scopeTd, countsTd, updatedTd, actionTd);
-    frag.appendChild(tr);
-  }
-
-  memoryDistillationRunsBody.appendChild(frag);
+  return "";
 }
 
 function renderMemoryAuditTable(serviceId) {
@@ -1542,22 +1095,27 @@ function renderMemoryAuditTable(serviceId) {
 
   if (state.auditError) {
     memoryAuditSummary.textContent = `Errore audit: ${state.auditError}`;
-    appendEmptyTableRow(memoryAuditBody, 6, "Impossibile caricare l'audit trail.");
+    appendEmptyTableRow(memoryAuditBody, 7, "Impossibile caricare l'audit trail.");
     return;
   }
 
   const audit = state.audit || { count: 0, limit: 50, filters: {}, items: [] };
   const filters = audit.filters || {};
-  const activeFilters = [filters.action, filters.actor, filters.reason, filters.since].filter(Boolean).length;
-  memoryAuditSummary.textContent = `Eventi: ${audit.count || 0} | Limit ${audit.limit || 50} | Filtri attivi ${activeFilters}`;
+  const projectFilter = filters.project_id || "";
+  const items = (Array.isArray(audit.items) ? audit.items : []).filter(
+    (item) => !projectFilter || (item.payload || {}).project_id === projectFilter
+  );
+  const activeFilters = [filters.action, filters.actor, filters.reason, filters.since, projectFilter].filter(Boolean).length;
+  memoryAuditSummary.textContent = `Eventi: ${items.length} | Limit ${audit.limit || 50} | Filtri attivi ${activeFilters}`;
 
-  if (!Array.isArray(audit.items) || audit.items.length === 0) {
-    appendEmptyTableRow(memoryAuditBody, 6, "Nessun evento audit per i filtri correnti.");
+  if (items.length === 0) {
+    appendEmptyTableRow(memoryAuditBody, 7, "Nessun evento audit per i filtri correnti.");
     return;
   }
 
   const frag = document.createDocumentFragment();
-  for (const item of audit.items) {
+  for (const item of items) {
+    const payload = item.payload || {};
     const tr = document.createElement("tr");
 
     const timeTd = document.createElement("td");
@@ -1570,19 +1128,23 @@ function renderMemoryAuditTable(serviceId) {
     const actorTd = document.createElement("td");
     actorTd.textContent = item.actor || "n/d";
 
+    const projectTd = document.createElement("td");
+    projectTd.textContent = payload.project_id || (Array.isArray(payload.projects) ? payload.projects.join(", ") : "n/d");
+
+    const outcomeTd = document.createElement("td");
+    outcomeTd.textContent = memoryAuditOutcome(item) || "n/d";
+
     const entryTd = document.createElement("td");
     entryTd.textContent = item.entry_id || "n/d";
-
-    const reasonTd = document.createElement("td");
-    reasonTd.textContent = item.reason || "n/d";
+    applyTooltip(entryTd, item.reason ? `Motivo: ${item.reason}` : (item.entry_id || ""));
 
     const previewTd = document.createElement("td");
     const previewPre = document.createElement("pre");
     previewPre.className = "message-preview";
-    previewPre.textContent = item.payload_preview || "";
+    previewPre.textContent = [item.reason ? `reason: ${item.reason}` : "", item.payload_preview || ""].filter(Boolean).join("\n");
     previewTd.appendChild(previewPre);
 
-    tr.append(timeTd, actionTd, actorTd, entryTd, reasonTd, previewTd);
+    tr.append(timeTd, actionTd, actorTd, projectTd, outcomeTd, entryTd, previewTd);
     frag.appendChild(tr);
   }
 
@@ -1599,11 +1161,11 @@ function renderMemoryProjectsTable(serviceId) {
     return;
   }
 
-  const projects = state.projects || { count: 0, limit: 50, workspace_id: "", items: [] };
-  memoryProjectsSummary.textContent = `Progetti: ${projects.count || 0} | Limit ${projects.limit || 50}${projects.workspace_id ? ` | Workspace ${projects.workspace_id}` : ""}`;
+  const projects = state.projects || { count: 0, limit: 200, items: [] };
+  memoryProjectsSummary.textContent = `Progetti: ${projects.count || 0} | Limit ${projects.limit || 200}`;
 
   if (!Array.isArray(projects.items) || projects.items.length === 0) {
-    appendEmptyTableRow(memoryProjectsBody, 6, "Nessun progetto disponibile per i filtri correnti.");
+    appendEmptyTableRow(memoryProjectsBody, 6, "Nessun progetto: gli agenti li creano con memory.projects (action=create).");
     return;
   }
 
@@ -1613,24 +1175,25 @@ function renderMemoryProjectsTable(serviceId) {
 
     const projectTd = document.createElement("td");
     projectTd.textContent = item.project_id || "n/d";
-
-    const workspaceTd = document.createElement("td");
-    workspaceTd.textContent = item.workspace_id || "n/d";
+    applyTooltip(projectTd, item.description || item.project_id || "");
 
     const nameTd = document.createElement("td");
     nameTd.textContent = item.display_name || "n/d";
 
     const activeTd = document.createElement("td");
-    activeTd.textContent = String(item.active_entry_count ?? "n/d");
+    activeTd.textContent = String(item.memories_active ?? "n/d");
 
-    const totalTd = document.createElement("td");
-    totalTd.textContent = String(item.entry_count ?? "n/d");
+    const closedTd = document.createElement("td");
+    closedTd.textContent = String(item.memories_closed ?? "n/d");
+
+    const episodesTd = document.createElement("td");
+    episodesTd.textContent = String(item.episodes ?? "n/d");
 
     const updatedTd = document.createElement("td");
     updatedTd.textContent = formatTimestamp(item.updated_at);
     applyTooltip(updatedTd, item.updated_at || "Timestamp non disponibile");
 
-    tr.append(projectTd, workspaceTd, nameTd, activeTd, totalTd, updatedTd);
+    tr.append(projectTd, nameTd, activeTd, closedTd, episodesTd, updatedTd);
     frag.appendChild(tr);
   }
 
@@ -1643,15 +1206,12 @@ function renderMemoryAdminForAdvanced(serviceId) {
   }
 
   const state = getMemoryAdminState(serviceId);
-  const errors = [state.summaryError, state.candidatesError, state.runsError, state.auditError, state.projectsError].filter(Boolean);
+  const errors = [state.summaryError, state.auditError, state.projectsError].filter(Boolean);
   memoryAdminStatus.textContent = errors.length
-    ? `Surface admin locale con errori: ${errors.join(" | ")}`
-    : "Surface admin locale raggiungibile.";
+    ? `Surface admin con errori: ${[...new Set(errors)].join(" | ")}`
+    : "Surface admin raggiungibile.";
 
   renderMemoryAdminSummaryCards(serviceId);
-  renderMemoryCandidatesTable(serviceId);
-  renderMemoryDistillationPanel(serviceId);
-  renderMemoryDistillationRunsPanel(serviceId);
   renderMemoryAuditTable(serviceId);
   renderMemoryProjectsTable(serviceId);
 }
@@ -2325,119 +1885,6 @@ async function loadMemoryAdminSummary(serviceId) {
   }
 }
 
-async function loadMemoryAdminCandidates(serviceId) {
-  if (!supportsMemoryAdmin(serviceId)) {
-    return;
-  }
-  const state = getMemoryAdminState(serviceId);
-  const filters = state.candidates?.filters || {};
-  const params = new URLSearchParams();
-  params.set("limit", String(Math.max(1, Math.min(200, clampLimitValue(state.candidates?.limit, 20)))));
-  if (filters.workspace_id) params.set("workspace_id", filters.workspace_id);
-  if (filters.project_id) params.set("project_id", filters.project_id);
-  if (filters.include_resolved) params.set("include_resolved", "true");
-  if (filters.distillation_status) params.set("distillation_status", filters.distillation_status);
-
-  try {
-    const payload = await apiJson(`/api/services/${serviceId}/memory-admin/candidates?${params.toString()}`);
-    state.candidates = payload.candidates || {
-      count: 0,
-      limit: 20,
-      source_count: 0,
-      cluster_count: 0,
-      filters: {},
-      items: []
-    };
-    state.candidatesError = "";
-  } catch (error) {
-    state.candidates = {
-      ...(state.candidates || {}),
-      count: 0,
-      source_count: 0,
-      cluster_count: 0,
-      items: []
-    };
-    state.candidatesError = error.message;
-  }
-}
-
-async function loadMemoryDistillationRunDetail(serviceId, runId) {
-  if (!supportsMemoryAdmin(serviceId) || !runId) {
-    return;
-  }
-  const state = getMemoryAdminState(serviceId);
-  try {
-    const payload = await apiJson(`/api/services/${serviceId}/memory-admin/distillation/runs/${encodeURIComponent(runId)}`);
-    state.runs = {
-      ...(state.runs || {}),
-      selectedRunId: runId,
-      selectedRun: payload.run || null
-    };
-    state.runsError = "";
-  } catch (error) {
-    state.runs = {
-      ...(state.runs || {}),
-      selectedRunId: runId,
-      selectedRun: null
-    };
-    state.runsError = error.message;
-  }
-}
-
-async function loadMemoryDistillationRuns(serviceId, options = {}) {
-  if (!supportsMemoryAdmin(serviceId)) {
-    return;
-  }
-  const state = getMemoryAdminState(serviceId);
-  const filters = state.runs?.filters || {};
-  const params = new URLSearchParams();
-  params.set("limit", String(Math.max(1, Math.min(200, clampLimitValue(state.runs?.limit, 20)))));
-  if (filters.workspace_id) params.set("workspace_id", filters.workspace_id);
-  if (filters.project_id) params.set("project_id", filters.project_id);
-  if (filters.agent_id) params.set("agent_id", filters.agent_id);
-  if (filters.status) params.set("status", filters.status);
-
-  try {
-    const payload = await apiJson(`/api/services/${serviceId}/memory-admin/distillation/runs?${params.toString()}`);
-    const runsPayload = payload.runs || { count: 0, limit: 20, filters: {}, items: [] };
-    const items = Array.isArray(runsPayload.items) ? runsPayload.items : [];
-    const preferredRunId = String(options?.preferredRunId || "").trim();
-    const previousSelectedRunId = preferredRunId || String(state.runs?.selectedRunId || "").trim();
-    const selectedRunId = items.some(item => item.id === previousSelectedRunId)
-      ? previousSelectedRunId
-      : (items[0]?.id || "");
-
-    state.runs = {
-      ...runsPayload,
-      items,
-      selectedRunId,
-      selectedRun: state.runs?.selectedRun && state.runs.selectedRun.id === selectedRunId
-        ? state.runs.selectedRun
-        : null
-    };
-    state.runsError = "";
-
-    if (selectedRunId) {
-      await loadMemoryDistillationRunDetail(serviceId, selectedRunId);
-    } else {
-      state.runs = {
-        ...(state.runs || {}),
-        selectedRunId: "",
-        selectedRun: null
-      };
-    }
-  } catch (error) {
-    state.runs = {
-      ...(state.runs || {}),
-      count: 0,
-      items: [],
-      selectedRunId: "",
-      selectedRun: null
-    };
-    state.runsError = error.message;
-  }
-}
-
 async function loadMemoryAdminAudit(serviceId) {
   if (!supportsMemoryAdmin(serviceId)) {
     return;
@@ -2471,14 +1918,11 @@ async function loadMemoryAdminProjects(serviceId) {
   }
   const state = getMemoryAdminState(serviceId);
   const params = new URLSearchParams();
-  params.set("limit", String(clampLimitValue(state.projects?.limit, 50)));
-  if (state.projects?.workspace_id) {
-    params.set("workspace_id", state.projects.workspace_id);
-  }
+  params.set("limit", String(clampLimitValue(state.projects?.limit, 200)));
 
   try {
     const payload = await apiJson(`/api/services/${serviceId}/memory-admin/projects?${params.toString()}`);
-    state.projects = payload.projects || { count: 0, limit: 50, workspace_id: "", items: [] };
+    state.projects = { ...(payload.projects || { count: 0, items: [] }), limit: clampLimitValue(state.projects?.limit, 200) };
     state.projectsError = "";
   } catch (error) {
     state.projects = {
@@ -2496,190 +1940,9 @@ async function loadMemoryAdminAll(serviceId) {
   }
   await Promise.all([
     loadMemoryAdminSummary(serviceId),
-    loadMemoryAdminCandidates(serviceId),
-    loadMemoryDistillationRuns(serviceId),
     loadMemoryAdminAudit(serviceId),
     loadMemoryAdminProjects(serviceId)
   ]);
-}
-
-function syncMemoryDistillationStateFromInputs(serviceId) {
-  const state = getMemoryAdminState(serviceId);
-  state.distillation = {
-    ...(state.distillation || {}),
-    operator: {
-      agent_id: String(memoryDistillationAgentInput.value || "").trim(),
-      user_id: String(memoryDistillationUserInput.value || "").trim(),
-      workspace_id: String(memoryDistillationWorkspaceInput.value || "").trim(),
-      project_id: String(memoryDistillationProjectInput.value || "").trim(),
-      reason: String(memoryDistillationReasonInput.value || "").trim()
-    },
-    applyDraft: String(memoryDistillationOutputInput.value || ""),
-    dryRun: Boolean(memoryDistillationDryRunInput.checked)
-  };
-}
-
-function syncMemoryDistillationInputsFromState(serviceId) {
-  const state = getMemoryAdminState(serviceId);
-  const operator = state.distillation?.operator || {};
-  memoryDistillationAgentInput.value = operator.agent_id || "dashboard-operator";
-  memoryDistillationUserInput.value = operator.user_id || "";
-  memoryDistillationWorkspaceInput.value = operator.workspace_id || "";
-  memoryDistillationProjectInput.value = operator.project_id || "";
-  memoryDistillationReasonInput.value = operator.reason || "";
-  memoryDistillationDryRunInput.checked = state.distillation?.dryRun !== false;
-  if (document.activeElement !== memoryDistillationOutputInput) {
-    memoryDistillationOutputInput.value = state.distillation?.applyDraft || "";
-  }
-}
-
-async function prepareDistillationForCluster(serviceId, clusterId) {
-  if (!supportsMemoryAdmin(serviceId)) {
-    return;
-  }
-  const state = getMemoryAdminState(serviceId);
-  syncMemoryDistillationStateFromInputs(serviceId);
-  const operator = state.distillation?.operator || {};
-  const candidateFilters = state.candidates?.filters || {};
-  const payload = {
-    agent_id: operator.agent_id || "dashboard-operator",
-    user_id: operator.user_id || null,
-    workspace_id: operator.workspace_id || candidateFilters.workspace_id || null,
-    project_id: operator.project_id || candidateFilters.project_id || null,
-    reason: operator.reason || `prepare cluster ${clusterId} from dashboard`,
-    cluster_id: clusterId,
-    top_k: 1,
-    include_resolved: Boolean(candidateFilters.include_resolved),
-    distillation_status: candidateFilters.distillation_status || "pending"
-  };
-
-  try {
-    const response = await apiJson(`/api/services/${serviceId}/memory-admin/distillation/prepare`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    state.distillation = {
-      ...(state.distillation || {}),
-      operator: {
-        ...operator,
-        agent_id: payload.agent_id,
-        user_id: payload.user_id || "",
-        workspace_id: payload.workspace_id || "",
-        project_id: payload.project_id || "",
-        reason: payload.reason
-      },
-      prepared: response.distillation_prepare || null,
-      preparedClusterId: clusterId,
-      preparedError: "",
-      applyError: "",
-      applyResult: null,
-      currentRunId: response.distillation_prepare?.run_id || ""
-    };
-  } catch (error) {
-    state.distillation = {
-      ...(state.distillation || {}),
-      prepared: null,
-      preparedClusterId: clusterId,
-      preparedError: error.message
-    };
-  }
-
-  await loadMemoryDistillationRuns(serviceId, {
-    preferredRunId: state.distillation?.currentRunId || state.distillation?.prepared?.run_id || ""
-  });
-  syncMemoryDistillationInputsFromState(serviceId);
-  renderMemoryAdminForAdvanced(serviceId);
-}
-
-async function applyMemoryDistillation(serviceId, dryRun) {
-  if (!supportsMemoryAdmin(serviceId)) {
-    return;
-  }
-  const state = getMemoryAdminState(serviceId);
-  syncMemoryDistillationStateFromInputs(serviceId);
-  const operator = state.distillation?.operator || {};
-  const activeRunId = String(state.distillation?.currentRunId || state.distillation?.prepared?.run_id || "").trim();
-  if (!activeRunId) {
-    state.distillation = {
-      ...(state.distillation || {}),
-      dryRun,
-      applyError: "Prepare o seleziona una distillation run prima di eseguire preview/apply.",
-      applyResult: null
-    };
-    renderMemoryAdminForAdvanced(serviceId);
-    return;
-  }
-
-  let parsed;
-  try {
-    parsed = JSON.parse(state.distillation?.applyDraft || "{}");
-  } catch (error) {
-    state.distillation = {
-      ...(state.distillation || {}),
-      applyError: `JSON non valido: ${error.message}`,
-      applyResult: null,
-      dryRun
-    };
-    renderMemoryAdminForAdvanced(serviceId);
-    return;
-  }
-
-  const payload = {
-    agent_id: operator.agent_id || "dashboard-operator",
-    user_id: operator.user_id || null,
-    workspace_id: operator.workspace_id || null,
-    project_id: operator.project_id || null,
-    reason: operator.reason || "apply distillation from dashboard",
-    run_id: activeRunId,
-    dry_run: Boolean(dryRun),
-    payload: parsed
-  };
-
-  try {
-    const response = await apiJson(`/api/services/${serviceId}/memory-admin/distillation/apply`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    state.distillation = {
-      ...(state.distillation || {}),
-      operator: {
-        ...operator,
-        agent_id: payload.agent_id,
-        user_id: payload.user_id || "",
-        workspace_id: payload.workspace_id || "",
-        project_id: payload.project_id || "",
-        reason: payload.reason
-      },
-      dryRun,
-      applyError: "",
-      applyResult: response.distillation_apply || null,
-      currentRunId: response.distillation_apply?.run_id || activeRunId || state.distillation?.currentRunId || ""
-    };
-    if (!dryRun) {
-      await Promise.all([
-        loadMemoryAdminCandidates(serviceId),
-        loadMemoryAdminAudit(serviceId),
-        loadMemoryAdminProjects(serviceId),
-        loadMemoryAdminSummary(serviceId)
-      ]);
-    }
-    await loadMemoryDistillationRuns(serviceId, {
-      preferredRunId: state.distillation?.currentRunId || response.distillation_apply?.run_id || ""
-    });
-  } catch (error) {
-    state.distillation = {
-      ...(state.distillation || {}),
-      dryRun,
-      applyError: error.message,
-      applyResult: null,
-      currentRunId: activeRunId
-    };
-  }
-
-  syncMemoryDistillationInputsFromState(serviceId);
-  renderMemoryAdminForAdvanced(serviceId);
 }
 
 async function loadDashboardStatus() {
@@ -4826,41 +4089,15 @@ function syncMemoryAdminInputsFromState(serviceId) {
     return;
   }
   const state = getMemoryAdminState(serviceId);
-  const candidateFilters = state.candidates?.filters || {};
   const auditFilters = state.audit?.filters || {};
 
-  memoryCandidatesLimitInput.value = String(Math.max(1, Math.min(200, clampLimitValue(state.candidates?.limit, 20))));
-  memoryCandidatesWorkspaceInput.value = candidateFilters.workspace_id || "";
-  memoryCandidatesProjectInput.value = candidateFilters.project_id || "";
-  memoryCandidatesStatusInput.value = candidateFilters.distillation_status || "pending";
-  memoryCandidatesIncludeResolvedInput.checked = Boolean(candidateFilters.include_resolved);
-  memoryDistillationRunsLimitInput.value = String(Math.max(1, Math.min(200, clampLimitValue(state.runs?.limit, 20))));
-  memoryDistillationRunsWorkspaceInput.value = state.runs?.filters?.workspace_id || "";
-  memoryDistillationRunsProjectInput.value = state.runs?.filters?.project_id || "";
-  memoryDistillationRunsAgentInput.value = state.runs?.filters?.agent_id || "";
-  memoryDistillationRunsStatusInput.value = state.runs?.filters?.status || "";
   memoryAuditLimitInput.value = String(clampLimitValue(state.audit?.limit, 50));
   memoryAuditActionInput.value = auditFilters.action || "";
   memoryAuditActorInput.value = auditFilters.actor || "";
+  memoryAuditProjectInput.value = auditFilters.project_id || "";
   memoryAuditReasonInput.value = auditFilters.reason || "";
   memoryAuditSinceInput.value = auditFilters.since || "";
-  memoryProjectsLimitInput.value = String(clampLimitValue(state.projects?.limit, 50));
-  memoryProjectsWorkspaceInput.value = state.projects?.workspace_id || "";
-  syncMemoryDistillationInputsFromState(serviceId);
-}
-
-function syncMemoryCandidatesStateFromInputs(serviceId) {
-  const state = getMemoryAdminState(serviceId);
-  state.candidates = {
-    ...(state.candidates || {}),
-    limit: Math.max(1, Math.min(200, clampLimitValue(memoryCandidatesLimitInput.value, 20))),
-    filters: {
-      workspace_id: String(memoryCandidatesWorkspaceInput.value || "").trim(),
-      project_id: String(memoryCandidatesProjectInput.value || "").trim(),
-      include_resolved: Boolean(memoryCandidatesIncludeResolvedInput.checked),
-      distillation_status: String(memoryCandidatesStatusInput.value || "pending").trim() || "pending"
-    }
-  };
+  memoryProjectsLimitInput.value = String(clampLimitValue(state.projects?.limit, 200));
 }
 
 function syncMemoryAuditStateFromInputs(serviceId) {
@@ -4871,6 +4108,7 @@ function syncMemoryAuditStateFromInputs(serviceId) {
     filters: {
       action: String(memoryAuditActionInput.value || "").trim(),
       actor: String(memoryAuditActorInput.value || "").trim(),
+      project_id: String(memoryAuditProjectInput.value || "").trim(),
       reason: String(memoryAuditReasonInput.value || "").trim(),
       since: String(memoryAuditSinceInput.value || "").trim()
     }
@@ -4881,70 +4119,8 @@ function syncMemoryProjectsStateFromInputs(serviceId) {
   const state = getMemoryAdminState(serviceId);
   state.projects = {
     ...(state.projects || {}),
-    limit: clampLimitValue(memoryProjectsLimitInput.value, 50),
-    workspace_id: String(memoryProjectsWorkspaceInput.value || "").trim()
+    limit: clampLimitValue(memoryProjectsLimitInput.value, 200)
   };
-}
-
-function syncMemoryDistillationRunsStateFromInputs(serviceId) {
-  const state = getMemoryAdminState(serviceId);
-  state.runs = {
-    ...(state.runs || {}),
-    limit: Math.max(1, Math.min(200, clampLimitValue(memoryDistillationRunsLimitInput.value, 20))),
-    filters: {
-      ...(state.runs?.filters || {}),
-      workspace_id: String(memoryDistillationRunsWorkspaceInput.value || "").trim(),
-      project_id: String(memoryDistillationRunsProjectInput.value || "").trim(),
-      agent_id: String(memoryDistillationRunsAgentInput.value || "").trim(),
-      status: String(memoryDistillationRunsStatusInput.value || "").trim()
-    }
-  };
-}
-
-async function reloadSelectedMemoryDistillationRun() {
-  if (!advancedServiceId || !supportsMemoryAdmin(advancedServiceId)) {
-    return;
-  }
-  const state = getMemoryAdminState(advancedServiceId);
-  const selectedRunId = String(state.runs?.selectedRunId || "").trim();
-  if (!selectedRunId) {
-    renderMemoryAdminForAdvanced(advancedServiceId);
-    return;
-  }
-  await loadMemoryDistillationRunDetail(advancedServiceId, selectedRunId);
-  renderMemoryAdminForAdvanced(advancedServiceId);
-}
-
-async function reloadMemoryDistillationRuns() {
-  if (!advancedServiceId || !supportsMemoryAdmin(advancedServiceId)) {
-    return;
-  }
-  syncMemoryDistillationRunsStateFromInputs(advancedServiceId);
-  await loadMemoryDistillationRuns(advancedServiceId);
-  renderMemoryAdminForAdvanced(advancedServiceId);
-}
-
-async function resetMemoryDistillationRuns() {
-  if (!advancedServiceId || !supportsMemoryAdmin(advancedServiceId)) {
-    return;
-  }
-  const state = getMemoryAdminState(advancedServiceId);
-  state.runs = {
-    ...(state.runs || {}),
-    limit: 20,
-    filters: {
-      ...(state.runs?.filters || {}),
-      workspace_id: "",
-      project_id: "",
-      agent_id: "",
-      status: ""
-    },
-    selectedRunId: "",
-    selectedRun: null
-  };
-  syncMemoryAdminInputsFromState(advancedServiceId);
-  await loadMemoryDistillationRuns(advancedServiceId);
-  renderMemoryAdminForAdvanced(advancedServiceId);
 }
 
 async function applyMemoryAuditFilters() {
@@ -4953,35 +4129,6 @@ async function applyMemoryAuditFilters() {
   }
   syncMemoryAuditStateFromInputs(advancedServiceId);
   await loadMemoryAdminAudit(advancedServiceId);
-  renderMemoryAdminForAdvanced(advancedServiceId);
-}
-
-async function applyMemoryCandidatesFilters() {
-  if (!advancedServiceId || !supportsMemoryAdmin(advancedServiceId)) {
-    return;
-  }
-  syncMemoryCandidatesStateFromInputs(advancedServiceId);
-  await loadMemoryAdminCandidates(advancedServiceId);
-  renderMemoryAdminForAdvanced(advancedServiceId);
-}
-
-async function resetMemoryCandidatesFilters() {
-  if (!advancedServiceId || !supportsMemoryAdmin(advancedServiceId)) {
-    return;
-  }
-  const state = getMemoryAdminState(advancedServiceId);
-  state.candidates = {
-    ...(state.candidates || {}),
-    limit: 20,
-    filters: {
-      workspace_id: "",
-      project_id: "",
-      include_resolved: false,
-      distillation_status: "pending"
-    }
-  };
-  syncMemoryAdminInputsFromState(advancedServiceId);
-  await loadMemoryAdminCandidates(advancedServiceId);
   renderMemoryAdminForAdvanced(advancedServiceId);
 }
 
@@ -4997,7 +4144,8 @@ async function resetMemoryAuditFilters() {
       action: "",
       actor: "",
       reason: "",
-      since: ""
+      since: "",
+      project_id: ""
     }
   };
   syncMemoryAdminInputsFromState(advancedServiceId);
@@ -5021,8 +4169,7 @@ async function resetMemoryProjectsFilters() {
   const state = getMemoryAdminState(advancedServiceId);
   state.projects = {
     ...(state.projects || {}),
-    limit: 50,
-    workspace_id: ""
+    limit: 200
   };
   syncMemoryAdminInputsFromState(advancedServiceId);
   await loadMemoryAdminProjects(advancedServiceId);
@@ -5309,56 +4456,11 @@ reloadMemoryAdminBtn?.addEventListener("click", async () => {
   if (!advancedServiceId || !supportsMemoryAdmin(advancedServiceId)) {
     return;
   }
-  syncMemoryDistillationStateFromInputs(advancedServiceId);
-  syncMemoryCandidatesStateFromInputs(advancedServiceId);
-  syncMemoryDistillationRunsStateFromInputs(advancedServiceId);
   syncMemoryAuditStateFromInputs(advancedServiceId);
   syncMemoryProjectsStateFromInputs(advancedServiceId);
   await loadMemoryAdminAll(advancedServiceId);
   renderMemoryAdminForAdvanced(advancedServiceId);
 });
-applyMemoryCandidatesBtn?.addEventListener("click", applyMemoryCandidatesFilters);
-resetMemoryCandidatesBtn?.addEventListener("click", resetMemoryCandidatesFilters);
-previewMemoryDistillationApplyBtn?.addEventListener("click", async () => {
-  if (!advancedServiceId || !supportsMemoryAdmin(advancedServiceId)) {
-    return;
-  }
-  await applyMemoryDistillation(advancedServiceId, true);
-});
-applyMemoryDistillationBtn?.addEventListener("click", async () => {
-  if (!advancedServiceId || !supportsMemoryAdmin(advancedServiceId)) {
-    return;
-  }
-  await applyMemoryDistillation(advancedServiceId, false);
-});
-resetMemoryDistillationBtn?.addEventListener("click", () => {
-  if (!advancedServiceId || !supportsMemoryAdmin(advancedServiceId)) {
-    return;
-  }
-  const state = getMemoryAdminState(advancedServiceId);
-  state.distillation = {
-    operator: {
-      agent_id: "dashboard-operator",
-      user_id: "",
-      workspace_id: "",
-      project_id: "",
-      reason: ""
-    },
-    prepared: null,
-    preparedClusterId: "",
-    preparedError: "",
-    applyDraft: "",
-    applyResult: null,
-    applyError: "",
-    dryRun: true,
-    currentRunId: ""
-  };
-  syncMemoryDistillationInputsFromState(advancedServiceId);
-  renderMemoryAdminForAdvanced(advancedServiceId);
-});
-reloadMemoryDistillationRunDetailBtn?.addEventListener("click", reloadSelectedMemoryDistillationRun);
-reloadMemoryDistillationRunsBtn?.addEventListener("click", reloadMemoryDistillationRuns);
-resetMemoryDistillationRunsBtn?.addEventListener("click", resetMemoryDistillationRuns);
 applyMemoryAuditBtn?.addEventListener("click", applyMemoryAuditFilters);
 resetMemoryAuditBtn?.addEventListener("click", resetMemoryAuditFilters);
 reloadMemoryProjectsBtn?.addEventListener("click", reloadMemoryProjects);

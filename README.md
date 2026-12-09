@@ -18,7 +18,7 @@ A local control plane for running and observing a workstation-scale MCP stack fr
 - Reusable local secrets stored through `vault://` references, without exposing cleartext values in the UI
 - Runtime-editable SQL targets exported for `llm-sql-db-mcp`
 - "Classifica schema" for SQL targets: runs the `llm-sql-db-mcp` schema classifier (metadata only, local model), shows progress and a "Valuta modello" precision check, and lets you accept or reject the proposed column verdicts
-- `llm-memory` admin views for summary, audit, projects, fast-memory candidates, and distillation runs
+- `llm-memory` (v2) admin views: summary (projects, active and closed memories, notes, embedding provider), projects and audit trail, read with the service's bearer token
 
 ## Architecture
 
@@ -94,10 +94,8 @@ Main API endpoints:
 - `POST /api/sql-classifier/run`, `GET /api/sql-classifier/status`, `GET /api/sql-classifier/proposals`, `POST /api/sql-classifier/accept`, `POST /api/sql-classifier/reject`
 - `GET /api/session` (returns the session token, see Security)
 - `GET /api/services/{service_id}/memory-admin/summary`
-- `GET /api/services/{service_id}/memory-admin/candidates`
-- `GET /api/services/{service_id}/memory-admin/distillation/runs`
-- `POST /api/services/{service_id}/memory-admin/distillation/prepare`
-- `POST /api/services/{service_id}/memory-admin/distillation/apply`
+- `GET /api/services/{service_id}/memory-admin/audit`
+- `GET /api/services/{service_id}/memory-admin/projects`
 
 State-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) must send `X-Requested-With: mcp-dashboard` and `X-Dashboard-Token: <token>`. Scripts on the same machine can read the token from `runtime/dashboard_session.token`:
 
