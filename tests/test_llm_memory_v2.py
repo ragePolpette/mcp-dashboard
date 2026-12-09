@@ -1,4 +1,4 @@
-"""llm-memory v2 integration: admin client with bearer token, log parser, activity, config."""
+"""llm-memory v2 integration: admin client with the dashboard-generated key, log parser, activity, config."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from app.log_parsers import parse_with_chain  # noqa: E402
 from app.memory_admin_client import MemoryAdminClient, MemoryAdminProxyError  # noqa: E402
 from app.models import ParsedLogEntry, ServiceControlDefinition, ServiceDefinition, ServiceLogSource  # noqa: E402
 
-TOKEN = "test-token-value"
+KEY = "test-admin-key-value"
 
 
 class FakeMemory:
@@ -27,13 +27,16 @@ class FakeMemory:
 
     def __init__(self):
         self.requests: list[tuple[str, str | None]] = []
+        self.admin_status = 200
         server = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):  # noqa: N802
                 auth = self.headers.get("Authorization")
                 server.requests.append((self.path, auth))
-                if auth != f"Bearer {TOKEN}":
+                if self.path.startswith("/admin") and server.admin_status != 200:
+                    return self._send(server.admin_status, {"status": "error", "error": {"type": "forbidden"}})
+                if auth != f"Bearer {KEY}":
                     return self._send(401, {"status": "error", "error": {"type": "unauthorized"}})
                 if self.path == "/health":
                     return self._send(200, {"status": "ok", "api": "v2", "diagnostics": {
@@ -87,30 +90,34 @@ def _service(port: int, capabilities=("memory_admin",)) -> ServiceDefinition:
     )
 
 
-def test_admin_calls_need_the_token_the_service_was_started_with(fake):
-    client = MemoryAdminClient()
+def test_admin_calls_send_the_dashboard_key_as_bearer(fake):
+    client = MemoryAdminClient(key=KEY)
     service = _service(fake.port)
-    with pytest.raises(MemoryAdminProxyError) as info:
-        client.get_audit(service)
-    assert info.value.status_code == 409 and "Token" in info.value.message
-    assert fake.requests == []  # nothing sent without a token
-
-    client.remember_token("llm-memory", {"LLM_MEMORY_API_TOKEN": TOKEN})
     assert client.get_audit(service, limit=5, action=None)["audit"]["count"] == 0
-    assert fake.requests[-1] == ("/admin/audit?limit=5", f"Bearer {TOKEN}")
+    assert fake.requests[-1] == ("/admin/audit?limit=5", f"Bearer {KEY}")
+    client.get_projects(service)
+    assert fake.requests[-1] == ("/admin/projects", f"Bearer {KEY}")
 
 
-def test_rejected_token_tells_to_restart_the_service(fake):
-    client = MemoryAdminClient()
-    client.remember_token("llm-memory", {"LLM_MEMORY_API_TOKEN": "stale"})
+def test_rejected_key_tells_to_restart_the_service(fake):
+    # A service started by a previous dashboard process holds an old key: 401 from the server.
+    client = MemoryAdminClient(key="a-different-key")
     with pytest.raises(MemoryAdminProxyError) as info:
         client.get_projects(_service(fake.port))
+    assert info.value.status_code == 409
+    assert info.value.message == "LLM Memory rifiuta la chiave della dashboard: riavvia il servizio dalla dashboard."
+
+
+def test_forbidden_also_maps_to_the_restart_message(fake):
+    # An older llm-memory without LLM_MEMORY_ADMIN_TOKEN answers 403 on /admin.
+    fake.admin_status = 403
+    with pytest.raises(MemoryAdminProxyError) as info:
+        MemoryAdminClient(key=KEY).get_audit(_service(fake.port))
     assert info.value.status_code == 409 and "riavvia" in info.value.message
 
 
 def test_summary_combines_health_and_projects(fake):
-    client = MemoryAdminClient()
-    client.remember_token("llm-memory", {"LLM_MEMORY_API_TOKEN": TOKEN})
+    client = MemoryAdminClient(key=KEY)
     summary = client.get_summary(_service(fake.port))["summary"]
     assert summary["projects_total"] == 2
     assert (summary["memories_active"], summary["memories_closed"], summary["episodes"]) == (5, 2, 7)
@@ -118,15 +125,43 @@ def test_summary_combines_health_and_projects(fake):
     assert summary["active_embedding_version"] == "abc123" and summary["auth_enabled"] is True
 
 
-def test_token_is_remembered_only_for_memory_admin_services(fake, monkeypatch):
-    client = MemoryAdminClient()
-    monkeypatch.setattr(main, "memory_admin_client", client)
-    main._remember_memory_admin_token(_service(fake.port, capabilities=("logs",)), {"LLM_MEMORY_API_TOKEN": TOKEN})
-    assert client._tokens == {}
-    main._remember_memory_admin_token(_service(fake.port), {"LLM_MEMORY_API_TOKEN": TOKEN})
-    assert client._tokens == {"llm-memory": TOKEN}
-    main._remember_memory_admin_token(_service(fake.port), {})  # started without a token
-    assert client._tokens == {}
+def test_key_is_generated_per_process_and_exposed_only_through_runtime_env():
+    first, second = MemoryAdminClient(), MemoryAdminClient()
+    assert len(first.key) >= 40 and first.key != second.key
+    assert first.runtime_env() == {"LLM_MEMORY_ADMIN_TOKEN": first.key}
+    assert MemoryAdminClient(key=KEY).runtime_env() == {"LLM_MEMORY_ADMIN_TOKEN": KEY}
+    assert not hasattr(first, "remember_token")
+
+
+def test_runtime_env_carries_the_admin_key_only_for_memory_admin_services(fake, monkeypatch):
+    monkeypatch.setattr(main, "memory_admin_client", MemoryAdminClient(key=KEY))
+    monkeypatch.setattr(main.options_manager, "options_env", lambda _service: {})
+    assert main._runtime_env_overrides(_service(fake.port))["LLM_MEMORY_ADMIN_TOKEN"] == KEY
+    assert "LLM_MEMORY_ADMIN_TOKEN" not in main._runtime_env_overrides(_service(fake.port, capabilities=("logs",)))
+
+
+def test_user_options_cannot_override_the_admin_key(fake, monkeypatch):
+    monkeypatch.setattr(main, "memory_admin_client", MemoryAdminClient(key=KEY))
+    monkeypatch.setattr(main.options_manager, "options_env",
+                        lambda _service: {"LLM_MEMORY_ADMIN_TOKEN": "from-user-options", "MEMORY_EMBEDDING": "false"})
+    env = main._runtime_env_overrides(_service(fake.port))
+    assert env["LLM_MEMORY_ADMIN_TOKEN"] == KEY and env["MEMORY_EMBEDDING"] == "false"
+
+
+def test_start_and_restart_pass_the_admin_key_to_the_process(fake, monkeypatch):
+    service = _service(fake.port)
+    seen = {}
+    monkeypatch.setattr(main, "memory_admin_client", MemoryAdminClient(key=KEY))
+    monkeypatch.setattr(main, "_service_or_404", lambda _sid: service)
+    monkeypatch.setattr(main, "_check_startable", lambda _service: None)
+    monkeypatch.setattr(main.options_manager, "options_env", lambda _service: {})
+    monkeypatch.setattr(main.options_manager, "missing_required_options", lambda _service, env_overrides=None: [])
+    for action in ("start", "restart"):
+        monkeypatch.setattr(main.process_manager, action,
+                            lambda _service, env_overrides=None, action=action: seen.update({action: env_overrides}) or {})
+        assert _client().post(f"/api/services/llm-memory/{action}").status_code == 200
+        assert seen[action]["LLM_MEMORY_ADMIN_TOKEN"] == KEY
+    assert "LLM_MEMORY_API_TOKEN" not in seen["start"]
 
 
 def _parse(line: str) -> ParsedLogEntry:
@@ -182,7 +217,9 @@ def test_configuration_matches_the_v2_server():
     service = next(s for s in json.loads((config / "services.json").read_text(encoding="utf-8"))["services"]
                    if s["id"] == "llm-memory")
     options = {o["env_var"]: o for o in service["control"]["options"]}
-    assert options["LLM_MEMORY_API_TOKEN"]["secret"] and options["LLM_MEMORY_API_TOKEN"]["required"]
+    # MCP clients need no token and the admin key is generated by the dashboard: no option for either.
+    assert "LLM_MEMORY_API_TOKEN" not in options and "LLM_MEMORY_ADMIN_TOKEN" not in options
+    assert not any(o["id"] == "llm_memory_api_token" for o in service["control"]["options"])
     assert options["FIREWORKS_API_KEY"]["secret"] and not options["FIREWORKS_API_KEY"]["required"]
     assert service["parser_chain"][0] == "llm_memory_event"
     assert service["control"]["env"]["MEMORY_LOG_FORMAT"] == "json"
@@ -191,14 +228,14 @@ def test_configuration_matches_the_v2_server():
                                             "memory.embedding_unavailable"}
 
 
-# --- client token kept in the vault, readable start errors --------------------------------
+# --- client-token routes are gone, readable start errors ----------------------------------
 
-def _token_service() -> ServiceDefinition:
+def _vault_option_service() -> ServiceDefinition:
     from app.models import ServiceOptionDefinition
 
     service = _service(8767)
-    service.control.options = [ServiceOptionDefinition(option_id="llm_memory_api_token", label="API token",
-                                                       kind="string", env_var="LLM_MEMORY_API_TOKEN", secret=True,
+    service.control.options = [ServiceOptionDefinition(option_id="fireworks_api_key", label="Fireworks API key",
+                                                       kind="string", env_var="FIREWORKS_API_KEY", secret=True,
                                                        required=True)]
     return service
 
@@ -209,68 +246,29 @@ def _client():
     return dashboard_client(main.app)
 
 
-def test_token_generation_needs_the_vault_unlocked(monkeypatch):
-    monkeypatch.setattr(main, "_memory_admin_service_or_400", lambda _sid: _token_service())
-    monkeypatch.setattr(main.vault_manager, "is_unlocked", lambda: False)
-    response = _client().post("/api/services/llm-memory/memory-admin/client-token", json={})
-    assert response.status_code == 409 and response.json()["detail"].startswith("Vault bloccato")
-
-
-def test_token_is_generated_in_the_vault_and_bound_never_returned(monkeypatch):
-    stored, bound = {}, {}
-    monkeypatch.setattr(main, "_memory_admin_service_or_400", lambda _sid: _token_service())
-    monkeypatch.setattr(main.vault_manager, "is_unlocked", lambda: True)
-    monkeypatch.setattr(main.vault_manager, "upsert_secret",
-                        lambda ref, value: stored.update({ref: value}) or {"ref": ref})
-    monkeypatch.setattr(main.options_manager, "list_options", lambda _service: [{"id": "llm_memory_api_token",
-                                                                                 "is_set": False}])
-    monkeypatch.setattr(main.options_manager, "update_options", lambda _service, values: bound.update(values) or [])
-    monkeypatch.setattr(main, "_live_service_status", lambda _service: {"running": True})
-    response = _client().post("/api/services/llm-memory/memory-admin/client-token", json={})
-    assert response.status_code == 200
-    body = response.json()
-    assert body["ref"] == "vault://llm-memory.api_token" and body["restart_required"] is True
-    token = stored["vault://llm-memory.api_token"]
-    assert len(token) >= 40 and token not in response.text
-    assert bound == {"llm_memory_api_token": {"source": "vault", "ref": "vault://llm-memory.api_token"}}
-
-
-def test_existing_token_is_replaced_only_on_rotate(monkeypatch):
-    monkeypatch.setattr(main, "_memory_admin_service_or_400", lambda _sid: _token_service())
-    monkeypatch.setattr(main.vault_manager, "is_unlocked", lambda: True)
-    monkeypatch.setattr(main.options_manager, "list_options", lambda _service: [{"id": "llm_memory_api_token",
-                                                                                 "is_set": True}])
-    response = _client().post("/api/services/llm-memory/memory-admin/client-token", json={"rotate": False})
-    assert response.status_code == 409 and "Rigenera" in response.json()["detail"]
-
-
-def test_reveal_returns_the_bound_token_uncached(monkeypatch):
-    monkeypatch.setattr(main, "_memory_admin_service_or_400", lambda _sid: _token_service())
-    monkeypatch.setattr(main.options_manager, "options_env", lambda _service: {"LLM_MEMORY_API_TOKEN": "tok-123"})
-    response = _client().post("/api/services/llm-memory/memory-admin/client-token/reveal")
-    assert response.status_code == 200 and response.json() == {"token": "tok-123"}
-    assert response.headers["cache-control"] == "no-store"
-
-    monkeypatch.setattr(main.options_manager, "options_env", lambda _service: {})
-    assert _client().post("/api/services/llm-memory/memory-admin/client-token/reveal").status_code == 404
+@pytest.mark.parametrize("suffix", ["client-token", "client-token/reveal"])
+def test_client_token_routes_are_removed(suffix):
+    response = _client().post(f"/api/services/llm-memory/memory-admin/{suffix}", json={})
+    assert response.status_code in (404, 405)
+    assert not hasattr(main, "MemoryClientTokenPayload") and not hasattr(main, "_remember_memory_admin_token")
 
 
 def test_start_with_vault_secrets_and_locked_vault_says_so(monkeypatch):
-    service = _token_service()
+    service = _vault_option_service()
     monkeypatch.setattr(main, "_service_or_404", lambda _sid: service)
     monkeypatch.setattr(main.vault_manager, "is_unlocked", lambda: False)
     monkeypatch.setattr(main.options_manager, "list_options",
-                        lambda _service: [{"id": "llm_memory_api_token", "label": "API token", "secret_source": "vault"}])
+                        lambda _service: [{"id": "fireworks_api_key", "label": "Fireworks API key", "secret_source": "vault"}])
     response = _client().post("/api/services/llm-memory/start")
     assert response.status_code == 400
-    assert response.json()["detail"] == "Vault bloccato: sbloccalo per avviare LLM Memory (servono: API token)."
+    assert response.json()["detail"] == "Vault bloccato: sbloccalo per avviare LLM Memory (servono: Fireworks API key)."
 
 
 def test_missing_options_message_points_to_the_options(monkeypatch):
-    service = _token_service()
+    service = _vault_option_service()
     monkeypatch.setattr(main, "_service_or_404", lambda _sid: service)
     monkeypatch.setattr(main.options_manager, "list_options", lambda _service: [])
     monkeypatch.setattr(main, "_runtime_env_overrides", lambda _service: {})
     response = _client().post("/api/services/llm-memory/start")
     assert response.status_code == 400
-    assert response.json()["detail"].startswith("Opzioni obbligatorie mancanti per LLM Memory: API token")
+    assert response.json()["detail"].startswith("Opzioni obbligatorie mancanti per LLM Memory: Fireworks API key")
