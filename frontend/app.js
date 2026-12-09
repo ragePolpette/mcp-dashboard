@@ -1,5 +1,31 @@
 const widgetGrid = document.getElementById("widgetGrid");
 const dashboardPidText = document.getElementById("dashboardPidText");
+const servicesPill = document.getElementById("servicesPill");
+
+const GROUP_TREND_COLORS = { database: "#ff4fd8", knowledge: "#b98cff", runtime: "#2be4ff" };
+const KPI_LABELS = {
+  "Req/min": "req/min",
+  "Error": "errori",
+  "Query": "query",
+  "Avg rows": "righe medie",
+  "Saved oggi": "salvate oggi",
+  "Retrieved oggi": "recall oggi"
+};
+
+function kpiTilesHtml(summaryLine) {
+  // "Req/min 24 | Error 0.1%" -> one tile per part: value big, label small
+  return String(summaryLine || "")
+    .split(" | ")
+    .filter(Boolean)
+    .map(part => {
+      const cut = part.lastIndexOf(" ");
+      const label = cut > 0 ? part.slice(0, cut) : part;
+      const value = cut > 0 ? part.slice(cut + 1) : "";
+      return `<div class="kpi-tile"><div class="kpi-value">${escapeHtml(value || label)}</div>` +
+        `<div class="kpi-label">${escapeHtml(value ? (KPI_LABELS[label] || label.toLowerCase()) : "")}</div></div>`;
+    })
+    .join("");
+}
 const killAllBtn = document.getElementById("killAllBtn");
 const refreshAllBtn = document.getElementById("refreshAllBtn");
 const settingsFab = document.getElementById("settingsFab");
@@ -2089,7 +2115,7 @@ async function loadMemoryAdminAll(serviceId) {
 async function loadDashboardStatus() {
   const payload = await apiJson("/api/dashboard/status");
   dashboardStatus = payload || { pid: null };
-  dashboardPidText.textContent = `PID: ${dashboardStatus.pid || "n/d"}`;
+  dashboardPidText.textContent = `stack local-mcp · dashboard PID ${dashboardStatus.pid || "n/d"}`;
 }
 
 function applyDashboardOverview(payload) {
@@ -2098,7 +2124,7 @@ function applyDashboardOverview(payload) {
     service_count: payload?.service_count || services.length,
     evaluated_at: payload?.evaluated_at || null
   };
-  dashboardPidText.textContent = `PID: ${dashboardStatus.pid || "n/d"}`;
+  dashboardPidText.textContent = `stack local-mcp · dashboard PID ${dashboardStatus.pid || "n/d"}`;
   if (payload?.service_visibility) {
     dashboardSettings = {
       ...dashboardSettings,
@@ -2925,6 +2951,10 @@ async function killEmAll() {
 function renderCards() {
   widgetGrid.innerHTML = "";
   const visibleServices = [...services].sort(compareServices).filter(service => shouldRenderServiceCard(service));
+  if (servicesPill) {
+    const runningCount = visibleServices.filter(service => getRuntimeStatus(service.id).running).length;
+    servicesPill.textContent = `${runningCount} di ${visibleServices.length} servizi attivi`;
+  }
 
   if (!visibleServices.length) {
     widgetGrid.innerHTML = `<article class="widget-card"><div class="widget-title">Nessun servizio visibile</div><div class="widget-meta">Usa l'icona impostazioni per mostrare servizi o riattivare quelli nascosti.</div></article>`;
@@ -2939,6 +2969,10 @@ function renderCards() {
 
     const card = document.createElement("article");
     card.className = "widget-card";
+    card.dataset.group = serviceGroup(service);
+    if (!runtime.running && runtime.last_error && runtime.last_error !== "status_not_loaded") {
+      card.dataset.attention = "true";
+    }
 
     const head = document.createElement("div");
     head.className = "widget-head";
@@ -2980,19 +3014,17 @@ function renderCards() {
 
     const metrics = getServiceMetrics(service.id);
     const kpi = document.createElement("div");
-    kpi.className = "widget-kpi";
-    kpi.textContent = serviceSummaryLine(service, metrics, runtime);
+    kpi.className = "widget-kpi kpi-tiles";
+    kpi.innerHTML = kpiTilesHtml(serviceSummaryLine(service, metrics, runtime));
 
     const trend = document.createElement("div");
     trend.className = "widget-trend";
     let trendData = metrics.activity_series || [];
-    let trendColor = "#73c2ff";
+    const trendColor = GROUP_TREND_COLORS[serviceGroup(service)] || "#2be4ff";
     if (serviceKind(service) === "db") {
       trendData = metrics.db_row_count_series || [];
-      trendColor = "#f2b84b";
     } else if (serviceKind(service) === "rag") {
       trendData = metrics.context_retrieval_series || [];
-      trendColor = "#7fdc8d";
     }
     trend.innerHTML = sparklineSvg(trendData, trendColor);
 

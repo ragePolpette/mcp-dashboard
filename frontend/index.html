@@ -4,16 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MCP Dashboard - Widget Board</title>
-  <link rel="stylesheet" href="/assets/styles.css?v=20261209-ux">
+  <link rel="stylesheet" href="/assets/styles.css?v=20261209-neon">
+  <link rel="stylesheet" href="/assets/theme-neon.css?v=20261209-neon">
 </head>
 <body>
   <main class="layout">
     <header class="topbar">
       <div>
-        <h1>MCP Dashboard</h1>
+        <h1>MCP<span class="brand-slash">//</span>control</h1>
         <p id="dashboardPidText">PID: n/d</p>
       </div>
       <div class="topbar-actions">
+        <span id="servicesPill" class="topbar-pill" aria-live="polite"></span>
         <button id="vaultPill" class="vault-pill" type="button">Vault…</button>
         <button id="killAllBtn" class="btn-danger">Kill 'em All</button>
         <button id="refreshAllBtn">Aggiorna Tutto</button>
@@ -369,8 +371,8 @@
     </section>
   </main>
 
-  <script src="/assets/app.js?v=20261209-ux"></script>
-  <script src="/assets/sql-connections.js?v=20261209-ux"></script>
+  <script src="/assets/app.js?v=20261209-neon"></script>
+  <script src="/assets/sql-connections.js?v=20261209-neon"></script>
 </body>
 </html>
 

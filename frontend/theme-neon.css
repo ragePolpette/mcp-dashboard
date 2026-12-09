@@ -1,0 +1,617 @@
+/*
+ * Neon theme (2026-12-09). Loaded after styles.css: it redefines the palette and
+ * restyles the main components; removing the <link> in index.html restores the old look.
+ * No external fonts: the dashboard stays offline. On Windows the stacks resolve to
+ * Segoe UI Variable and Cascadia Code.
+ */
+
+:root {
+  --bg: #070812;
+  --bg-2: #0a0c1a;
+  --panel: #0d1024;
+  --panel-2: #111533;
+  --panel-3: #161b40;
+  --line: rgba(124, 140, 255, 0.24);
+  --line-strong: rgba(124, 140, 255, 0.42);
+  --text: #e8ebff;
+  --muted: #a3abdc;
+  --accent: #2be4ff;
+  --magenta: #ff4fd8;
+  --violet: #b98cff;
+  --ok: #3dffa2;
+  --warn: #ffb547;
+  --error: #ff5c7a;
+  --info: #2be4ff;
+  --glow: 0.6;
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+  --font-head: "Segoe UI Variable Display", "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+}
+
+body {
+  font-family: var(--font-ui);
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(rgba(124, 140, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(124, 140, 255, 0.055) 1px, transparent 1px);
+  background-size: 32px 32px;
+  background-attachment: fixed;
+}
+
+.layout {
+  max-width: 1440px;
+  padding: 24px 28px 48px;
+}
+
+/* ---- top bar ---------------------------------------------------------------- */
+.topbar {
+  align-items: center;
+  margin-bottom: 22px;
+  flex-wrap: wrap;
+}
+
+.topbar h1 {
+  font-family: var(--font-head);
+  font-size: 1.9rem;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+  text-shadow: 0 0 18px rgba(43, 228, 255, 0.45);
+}
+
+.brand-slash {
+  color: var(--accent);
+}
+
+.topbar p {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+
+.topbar-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.topbar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(43, 228, 255, 0.4);
+  background: rgba(43, 228, 255, 0.08);
+  color: #c9f7ff;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+/* ---- controls --------------------------------------------------------------- */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  border-color: var(--line-strong);
+  background: var(--panel-2);
+  border-radius: 10px;
+}
+
+button {
+  min-height: 38px;
+  padding: 8px 14px;
+  transition: box-shadow 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px rgba(43, 228, 255, 0.25), 0 0 16px rgba(43, 228, 255, 0.22);
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px rgba(43, 228, 255, 0.25);
+}
+
+.btn-ok {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #04121a;
+}
+
+.btn-ok:hover:not(:disabled) {
+  border-color: #8ff1ff;
+  background: #8ff1ff;
+  box-shadow: 0 0 20px rgba(43, 228, 255, 0.45);
+}
+
+.btn-warn {
+  border-color: rgba(255, 92, 122, 0.6);
+  background: transparent;
+  color: #ffc2cf;
+}
+
+.btn-warn:hover:not(:disabled) {
+  border-color: var(--error);
+  box-shadow: 0 0 16px rgba(255, 92, 122, 0.3);
+}
+
+.btn-danger {
+  border-color: rgba(255, 79, 216, 0.6);
+  background: rgba(255, 79, 216, 0.1);
+  color: #ffd3f5;
+}
+
+.btn-danger:hover:not(:disabled) {
+  border-color: var(--magenta);
+  box-shadow: 0 0 18px rgba(255, 79, 216, 0.35);
+}
+
+/* ---- service cards ---------------------------------------------------------- */
+.widget-grid {
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 18px;
+}
+
+.widget-card {
+  --group: var(--accent);
+  --group-rgb: 43, 228, 255;
+  border-radius: 16px;
+  border: 1px solid rgba(var(--group-rgb), 0.38);
+  background: var(--panel);
+  padding: 18px;
+  gap: 12px;
+  box-shadow: 0 0 0 1px rgba(var(--group-rgb), 0.08), 0 0 28px rgba(var(--group-rgb), 0.12);
+}
+
+.widget-card[data-group="database"] {
+  --group: var(--magenta);
+  --group-rgb: 255, 79, 216;
+}
+
+.widget-card[data-group="knowledge"] {
+  --group: var(--violet);
+  --group-rgb: 185, 140, 255;
+}
+
+.widget-card[data-attention="true"] {
+  --group-rgb: 255, 181, 71;
+}
+
+.widget-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--group);
+}
+
+.widget-title {
+  font-family: var(--font-head);
+  font-size: 1.18rem;
+  color: #ffffff;
+}
+
+.status {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(124, 140, 255, 0.1);
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dot {
+  box-shadow: 0 0 10px currentColor;
+}
+
+.dot.ok { color: var(--ok); }
+.dot.warn { color: var(--warn); }
+.dot.error { color: var(--error); }
+.dot.info { color: var(--info); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .dot.ok {
+    animation: neon-pulse 2.4s ease-in-out infinite;
+  }
+}
+
+@keyframes neon-pulse {
+  0%, 100% { box-shadow: 0 0 6px currentColor; }
+  50% { box-shadow: 0 0 14px currentColor; }
+}
+
+.widget-meta {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}
+
+.widget-kpi {
+  border: none;
+  background: none;
+  padding: 0;
+}
+
+.kpi-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
+  gap: 8px;
+}
+
+.kpi-tile {
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.kpi-value {
+  font-family: var(--font-mono);
+  font-size: 1.08rem;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.kpi-label {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.widget-trend {
+  border: none;
+  background: none;
+  padding: 0;
+}
+
+.sparkline-svg {
+  height: 44px;
+  filter: drop-shadow(0 0 4px var(--group));
+}
+
+.widget-last-log {
+  border: none;
+  background: var(--panel-2);
+  color: #d4d9fb;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+}
+
+.widget-error {
+  color: #ffc2cf;
+}
+
+.alert-ok {
+  color: #bfffe0;
+  border-color: rgba(61, 255, 162, 0.45);
+  background: rgba(61, 255, 162, 0.08);
+}
+
+.alert-warn {
+  color: #ffe2b8;
+  border-color: rgba(255, 181, 71, 0.55);
+  background: rgba(255, 181, 71, 0.1);
+}
+
+.alert-alert {
+  color: #ffc2cf;
+  border-color: rgba(255, 92, 122, 0.6);
+  background: rgba(255, 92, 122, 0.12);
+}
+
+/* ---- panels: details, settings ---------------------------------------------- */
+.advanced-panel,
+.settings-panel {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: 0 0 40px rgba(43, 228, 255, 0.06);
+}
+
+/* The settings modal sits on top of the page: it must hide what is behind it. */
+.settings-panel {
+  background: #0b0e20;
+  box-shadow: 0 0 0 1px rgba(43, 228, 255, 0.12), 0 0 60px rgba(43, 228, 255, 0.1), 0 24px 60px rgba(0, 0, 0, 0.6);
+  padding-bottom: 72px;
+}
+
+.advanced-panel {
+  margin-top: 22px;
+  padding: 20px;
+}
+
+.advanced-header h2,
+.settings-header h2,
+.options-header h3,
+.memory-admin-header h3,
+.query-panel-header h3,
+.alert-panel-header h3 {
+  font-family: var(--font-head);
+  color: #ffffff;
+}
+
+.advanced-summary-card,
+.option-group,
+.memory-admin-panel,
+.query-panel,
+.alert-panel,
+.vault-status-card,
+.vault-entry-row,
+.settings-row,
+.db-target-card,
+.option-row {
+  border-color: var(--line);
+  background: var(--panel-2);
+  border-radius: 14px;
+}
+
+.option-row {
+  background: var(--panel);
+}
+
+.advanced-summary-label,
+.option-group-title {
+  color: var(--accent);
+  letter-spacing: 0.04em;
+}
+
+.advanced-tab,
+.settings-tab {
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.advanced-tab.active,
+.settings-tab.active {
+  border-bottom-color: var(--accent);
+  background: transparent;
+  color: #ffffff;
+  box-shadow: 0 6px 12px -8px rgba(43, 228, 255, 0.7);
+}
+
+.advanced-tab:hover:not(:disabled),
+.settings-tab:hover:not(:disabled) {
+  box-shadow: none;
+  color: #ffffff;
+}
+
+.option-inline-banner {
+  border: 1px solid rgba(185, 140, 255, 0.45);
+  background: rgba(185, 140, 255, 0.08);
+  border-radius: 12px;
+  color: #e6dbff;
+}
+
+.option-badge-secret {
+  color: #ffd3f5;
+  border-color: rgba(255, 79, 216, 0.5);
+}
+
+.option-badge-runtime {
+  color: #ffe2b8;
+  border-color: rgba(255, 181, 71, 0.5);
+}
+
+.option-badge-persisted {
+  color: #bfffe0;
+  border-color: rgba(61, 255, 162, 0.45);
+}
+
+/* ---- tables and logs -------------------------------------------------------- */
+table {
+  border-collapse: collapse;
+}
+
+thead th {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+tbody td {
+  border-bottom: 1px solid rgba(124, 140, 255, 0.12);
+}
+
+tbody tr:hover td {
+  background: rgba(43, 228, 255, 0.04);
+}
+
+.meta-json,
+.message-preview,
+.vault-entry-ref,
+code {
+  font-family: var(--font-mono);
+}
+
+.lvl-WARN { color: var(--warn); }
+.lvl-ERROR,
+.lvl-CRITICAL { color: var(--error); }
+
+/* ---- notices, vault pill, settings button ----------------------------------- */
+.global-notice {
+  border-radius: 14px;
+  border-color: rgba(43, 228, 255, 0.45);
+  background: #0a0d1e;
+  box-shadow: 0 0 26px rgba(43, 228, 255, 0.18), 0 12px 30px rgba(0, 0, 0, 0.4);
+}
+
+.global-notice-error {
+  border-color: rgba(255, 92, 122, 0.7);
+  box-shadow: 0 0 26px rgba(255, 92, 122, 0.22), 0 12px 30px rgba(0, 0, 0, 0.4);
+}
+
+.global-notice-success {
+  border-color: rgba(61, 255, 162, 0.6);
+  box-shadow: 0 0 26px rgba(61, 255, 162, 0.16), 0 12px 30px rgba(0, 0, 0, 0.4);
+}
+
+.vault-pill {
+  min-height: 38px;
+  padding: 8px 14px;
+  font-weight: 600;
+}
+
+.vault-pill-ok {
+  border-color: rgba(61, 255, 162, 0.5);
+  background: rgba(61, 255, 162, 0.08);
+  color: #bfffe0;
+}
+
+.vault-pill-locked {
+  border-color: rgba(255, 181, 71, 0.65);
+  background: rgba(255, 181, 71, 0.1);
+  color: #ffe2b8;
+  box-shadow: 0 0 16px rgba(255, 181, 71, 0.2);
+}
+
+.vault-pill-warn {
+  border-color: rgba(255, 92, 122, 0.6);
+  background: rgba(255, 92, 122, 0.1);
+  color: #ffc2cf;
+}
+
+.settings-fab {
+  border: 1px solid rgba(43, 228, 255, 0.5);
+  border-radius: 50%;
+  background: #0a0d1e;
+  color: var(--accent);
+  box-shadow: 0 0 16px rgba(43, 228, 255, 0.25);
+  text-shadow: 0 0 12px rgba(43, 228, 255, 0.6);
+}
+
+.settings-fab:hover,
+.settings-fab:focus-visible,
+.settings-fab:active {
+  border: 1px solid var(--accent);
+  background: #0a0d1e;
+  color: #ffffff;
+  box-shadow: 0 0 22px rgba(43, 228, 255, 0.5);
+}
+
+.muted,
+.option-hint,
+.option-group-description {
+  color: var(--muted);
+}
+
+/* ---- fixes found while reviewing the rendered UI ---------------------------- */
+input::placeholder,
+textarea::placeholder {
+  color: #8d95c9;
+  opacity: 1;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+}
+
+.settings-row input[type="checkbox"],
+.option-row input[type="checkbox"] {
+  justify-self: start;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+}
+
+.option-group-title {
+  margin-bottom: 4px;
+}
+
+.option-group-description {
+  margin-bottom: 12px;
+}
+
+/* A grid track sized by its widest child pushed the filter bars past the panel. */
+.advanced-toolbar {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.advanced-actions input[type="text"] {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+@media (max-width: 860px) {
+  .topbar {
+    align-items: stretch;
+  }
+
+  .topbar-actions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 560px) {
+  .layout {
+    padding: 16px 12px 88px;
+  }
+
+  .topbar h1 {
+    font-size: 1.6rem;
+  }
+
+  .widget-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .widget-card {
+    padding: 16px;
+  }
+
+  .advanced-panel {
+    padding: 14px;
+  }
+
+  .settings-panel {
+    inset: 8px;
+    padding: 14px 14px 72px;
+  }
+
+  .settings-fab {
+    right: 14px;
+    bottom: 14px;
+  }
+
+  .advanced-tabs,
+  .settings-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .advanced-tab,
+  .settings-tab {
+    flex: 0 0 auto;
+  }
+}
+
+/* Vault tab: the wide inline form had 260px minimum columns and pushed the modal sideways on phones. */
+@media (max-width: 860px) {
+  .vault-controls,
+  .vault-tool-stack,
+  .vault-entries,
+  .vault-entry-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vault-inline-form,
+  .vault-inline-form-wide {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+}
