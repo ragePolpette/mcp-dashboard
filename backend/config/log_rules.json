@@ -25,30 +25,6 @@
       }
     ],
     "llm-memory": [],
-    "llm-context": [
-      {
-        "contains": "\"event\": \"context.retrieved\"",
-        "set": {
-          "event": "context.retrieved",
-          "level": "INFO"
-        },
-        "add_tags": [
-          "llm-context",
-          "retrieval"
-        ]
-      },
-      {
-        "contains": "Embedder warmup failed",
-        "set": {
-          "event": "context.embedder_warmup_failed",
-          "level": "WARN"
-        },
-        "add_tags": [
-          "llm-context",
-          "embedder"
-        ]
-      }
-    ],
     "llm-db-dev-mcp": [
       {
         "contains": "\"event\":\"db.query.executed\"",

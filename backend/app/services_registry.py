@@ -58,7 +58,7 @@ def _promote_legacy_runtime_source(source: ServiceLogSource) -> ServiceLogSource
 class ServiceRegistry:
     """Loads and serves service definitions."""
 
-    _VALID_KINDS = {"db", "rag", "memory", "ops", "custom"}
+    _VALID_KINDS = {"db", "memory", "ops", "custom"}
     _VALID_GROUPS = {"database", "knowledge", "runtime", "custom"}
 
     def __init__(self, config_path: Path):

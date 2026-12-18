@@ -46,7 +46,7 @@ def test_services_endpoint_includes_kind_group_and_capabilities(monkeypatch):
         ServiceDefinition(
             service_id="llm-context",
             name="LLM Context",
-            kind="rag",
+            kind="memory",
             group="knowledge",
             capabilities=["logs", "activity", "alerts"],
             log_sources=[ServiceLogSource(path=Path("ctx.log"), channel="stderr", tags=["runtime"])],
@@ -62,7 +62,7 @@ def test_services_endpoint_includes_kind_group_and_capabilities(monkeypatch):
     payload = response.json()
     assert len(payload) == 1
     assert payload[0]["id"] == "llm-context"
-    assert payload[0]["kind"] == "rag"
+    assert payload[0]["kind"] == "memory"
     assert payload[0]["group"] == "knowledge"
     assert payload[0]["capabilities"] == ["logs", "activity", "alerts"]
 
@@ -547,7 +547,7 @@ def test_settings_endpoint_returns_preferences_and_visibility(monkeypatch):
         ServiceDefinition(
             service_id="llm-context",
             name="LLM Context",
-            kind="rag",
+            kind="memory",
             group="knowledge",
             log_sources=[ServiceLogSource(path=Path("ctx.log"), channel="stderr")],
             control=ServiceControlDefinition(workdir=Path("."), start_command=["python", "-m", "ctx"], port=8765),
