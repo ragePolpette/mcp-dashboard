@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Removed
+
+- LLM Context, deprecated: its service entry, log rules, the `rag` service kind, the retrieval counters and trend (`context_retrieved_today`, `context_retrieval_series`) and the Write/Ingest health label. Options saved for it in `runtime/service_options.json` are ignored; a `vault://` secret created for its DSN stays in the vault until you delete it.
+
 ### Security
 
 - Every response carries a strict Content-Security-Policy (`script-src 'self'`, no inline code, no other origins), `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and same-origin COOP/CORP. Before, another site could frame the dashboard: inside the frame the page is same-origin, so a tricked click on start/stop or kill-all passed every request check.

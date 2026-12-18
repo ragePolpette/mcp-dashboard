@@ -580,9 +580,7 @@ def _compute_metrics(entries: list[dict[str, Any]]) -> dict[str, Any]:
     db_row_count_series: list[float] = []
     memory_saved_today = 0
     memory_retrieved_today = 0
-    context_retrieved_today = 0
     activity_buckets = [0 for _ in range(12)]
-    context_retrieval_buckets = [0 for _ in range(12)]
     activity_bucket_labels: list[str] = []
     for i in range(12):
         bucket_time = now - timedelta(minutes=(11 - i))
@@ -606,15 +604,11 @@ def _compute_metrics(entries: list[dict[str, Any]]) -> dict[str, Any]:
             minute_delta = int((now - parsed_local).total_seconds() // 60)
             if 0 <= minute_delta <= 11:
                 activity_buckets[11 - minute_delta] += 1
-                if event == "context.retrieved":
-                    context_retrieval_buckets[11 - minute_delta] += 1
             if parsed_local.date() == today:
                 if event == "memory.saved":
                     memory_saved_today += 1
                 elif event == "memory.retrieved":
                     memory_retrieved_today += 1
-                elif event == "context.retrieved":
-                    context_retrieved_today += 1
 
         if event in {"db.query.executed", "query_out"}:
             row_count_raw = fields.get("row_count")
@@ -640,9 +634,7 @@ def _compute_metrics(entries: list[dict[str, Any]]) -> dict[str, Any]:
         "db_row_count_series": db_row_count_series[-24:],
         "memory_saved_today": memory_saved_today,
         "memory_retrieved_today": memory_retrieved_today,
-        "context_retrieved_today": context_retrieved_today,
         "activity_series": activity_buckets,
-        "context_retrieval_series": context_retrieval_buckets,
         "activity_labels": activity_bucket_labels,
         "computed_at": datetime.now().isoformat(),
     }

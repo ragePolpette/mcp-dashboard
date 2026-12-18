@@ -155,7 +155,6 @@ Usable as a local operations dashboard for MCP services, oriented toward worksta
 ## Related projects
 
 - `llm-memory`
-- `llm_context`
 - `llm-bitbucket-mcp`
 - `llm-sql-db-mcp`
 

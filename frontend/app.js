@@ -367,9 +367,7 @@ function getServiceMetrics(serviceId) {
       db_avg_row_count: null,
       db_queries_count: 0,
       memory_saved_today: 0,
-      memory_retrieved_today: 0,
-      context_retrieved_today: 0,
-      context_retrieval_series: []
+      memory_retrieved_today: 0
     });
   }
   return metricsByService.get(serviceId);
@@ -496,18 +494,6 @@ function healthLabel(runtime) {
   return runtime.health_ok ? "ok" : "ko";
 }
 
-function llmContextModeLabel(runtime) {
-  if (!runtime?.health_details || typeof runtime.health_details !== "object") {
-    return "";
-  }
-  const writeEnabled = runtime.health_details.write_enabled;
-  const ingestEnabled = runtime.health_details.ingest_enabled;
-  if (writeEnabled === undefined && ingestEnabled === undefined) {
-    return "";
-  }
-  return `Write ${writeEnabled ? "ON" : "OFF"} | Ingest ${ingestEnabled ? "ON" : "OFF"}`;
-}
-
 function sourceScopeLabel(source) {
   const tags = Array.isArray(source?.tags) ? source.tags.map(tag => String(tag).toLowerCase()) : [];
   if (tags.includes("dev")) {
@@ -604,11 +590,6 @@ function serviceSummaryLine(service, metrics, runtime) {
   }
   if (serviceKind(service) === "memory") {
     return `Req/min ${reqMin} | Error ${errRate.toFixed(1)}% | Saved oggi ${metrics.memory_saved_today || 0} | Retrieved oggi ${metrics.memory_retrieved_today || 0}`;
-  }
-  if (serviceKind(service) === "rag") {
-    const contextMode = llmContextModeLabel(runtime);
-    const retrievals = `Retrieved oggi ${metrics.context_retrieved_today || 0}`;
-    return contextMode ? `${retrievals} | ${contextMode}` : retrievals;
   }
   return `Req/min ${reqMin} | Error ${errRate.toFixed(1)}%`;
 }
@@ -734,9 +715,6 @@ function activityPanelHeading(serviceOrId) {
   }
   if (kind === "memory") {
     return "Memory Activity";
-  }
-  if (kind === "rag") {
-    return "Tool Activity";
   }
   return "Activity";
 }
@@ -2972,8 +2950,6 @@ function renderCards() {
     const trendColor = GROUP_TREND_COLORS[serviceGroup(service)] || "#2be4ff";
     if (serviceKind(service) === "db") {
       trendData = metrics.db_row_count_series || [];
-    } else if (serviceKind(service) === "rag") {
-      trendData = metrics.context_retrieval_series || [];
     }
     trend.innerHTML = sparklineSvg(trendData, trendColor);
 
@@ -4286,14 +4262,13 @@ function renderAdvancedMeta(service) {
     : "control not configured";
   const streamState = advancedEventSource ? "active" : "stopped";
   const sourceSummary = (service.log_sources || []).map(source => sourceSummaryLabel(source)).join("; ") || "n/d";
-  const contextMode = serviceKind(service) === "rag" ? llmContextModeLabel(runtime) : "";
   const alertText = supportsAlerts(service)
     ? `${String(alertPayload.status || "ok").toUpperCase()} (${alertPayload.triggered_count || 0})`
     : "n/d";
 
   advancedMeta.innerHTML = "";
   advancedMeta.appendChild(createSummaryCard("Status", runtimeText));
-  advancedMeta.appendChild(createSummaryCard("Health", `${healthLabel(runtime)}${contextMode ? ` | ${contextMode}` : ""}`));
+  advancedMeta.appendChild(createSummaryCard("Health", healthLabel(runtime)));
   advancedMeta.appendChild(createSummaryCard("Stream", streamState));
   if (supportsAlerts(service)) {
     advancedMeta.appendChild(createSummaryCard("Alert", alertText));

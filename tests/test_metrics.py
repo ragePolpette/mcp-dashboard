@@ -12,12 +12,12 @@ sys.path.insert(0, str(ROOT / "backend"))
 from app.main import _compute_metrics  # noqa: E402
 
 
-def test_context_trend_uses_only_context_retrieval_events():
+def test_activity_and_memory_counters_count_their_own_events():
     now = datetime.now(UTC)
     entries = [
         {
             "timestamp": (now - timedelta(minutes=1)).isoformat(),
-            "event": "context.retrieved",
+            "event": "memory.retrieved",
             "level": "INFO",
             "fields": {},
         },
@@ -29,7 +29,7 @@ def test_context_trend_uses_only_context_retrieval_events():
         },
         {
             "timestamp": (now - timedelta(minutes=3)).isoformat(),
-            "event": "context.retrieved",
+            "event": "memory.retrieved",
             "level": "INFO",
             "fields": {},
         },
@@ -38,5 +38,5 @@ def test_context_trend_uses_only_context_retrieval_events():
     metrics = _compute_metrics(entries)
 
     assert sum(metrics["activity_series"]) == 3
-    assert sum(metrics["context_retrieval_series"]) == 2
-    assert metrics["context_retrieved_today"] == 2
+    assert metrics["memory_retrieved_today"] == 2
+    assert "context_retrieved_today" not in metrics
