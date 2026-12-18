@@ -19,6 +19,24 @@ ALLOWED_HOSTS_ENV = "MCP_DASHBOARD_ALLOWED_HOSTS"
 DEFAULT_ALLOWED_HOSTS = ("localhost", "127.0.0.1", "::1")
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
 
+# Sent on every HTTP response. The frontend has no inline scripts, styles or event handlers and
+# loads nothing from other origins, so the policy can be strict. `frame-ancestors 'none'` (and
+# X-Frame-Options for older engines) stops another site from framing the dashboard and tricking
+# clicks on start/stop/kill-all: inside a frame the page is same-origin and would pass every check.
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+    "connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; "
+    "form-action 'self'; frame-ancestors 'none'"
+)
+SECURITY_HEADERS = (
+    (b"content-security-policy", CONTENT_SECURITY_POLICY.encode("ascii")),
+    (b"x-frame-options", b"DENY"),
+    (b"x-content-type-options", b"nosniff"),
+    (b"referrer-policy", b"no-referrer"),
+    (b"cross-origin-opener-policy", b"same-origin"),
+    (b"cross-origin-resource-policy", b"same-origin"),
+)
+
 
 def _strip_brackets(host: str) -> str:
     if host.startswith("[") and host.endswith("]"):
@@ -91,6 +109,7 @@ class DashboardSecurityMiddleware:
     Every HTTP request must carry a Host header from the allow-list, which also defeats
     DNS rebinding. Unsafe methods additionally need the X-Requested-With marker, the
     session token, and an Origin or Referer (when sent) matching the dashboard itself.
+    Every HTTP response gets `SECURITY_HEADERS` (CSP, no framing, no sniffing).
     """
 
     def __init__(self, app, *, token: SessionToken, allowed_hosts: Iterable[str] | None = None):
@@ -104,6 +123,8 @@ class DashboardSecurityMiddleware:
         if scope["type"] not in {"http", "websocket"}:
             await self.app(scope, receive, send)
             return
+        if scope["type"] == "http":
+            send = _with_security_headers(send)
 
         headers = {key.decode("latin-1").lower(): value.decode("latin-1") for key, value in scope.get("headers", [])}
         host_header = headers.get("host", "")
@@ -177,11 +198,23 @@ class DashboardSecurityMiddleware:
         await send({"type": "http.response.body", "body": body})
 
 
+def _with_security_headers(send):
+    async def wrapped(message):
+        if message["type"] == "http.response.start":
+            present = {name.lower() for name, _ in message.get("headers", [])}
+            extra = [(name, value) for name, value in SECURITY_HEADERS if name not in present]
+            message = {**message, "headers": [*message.get("headers", []), *extra]}
+        await send(message)
+
+    return wrapped
+
+
 def client_headers(token: SessionToken) -> dict[str, str]:
     return {"X-Requested-With": REQUESTED_WITH_VALUE, "X-Dashboard-Token": token.value}
 
 
 __all__ = [
+    "CONTENT_SECURITY_POLICY",
     "DashboardSecurityMiddleware",
     "SessionToken",
     "allowed_hosts_from_env",

@@ -253,3 +253,35 @@ def test_settings_update_applies_the_vault_auto_lock_timeout(monkeypatch, tmp_pa
     assert response.status_code == 200
     assert response.json()["preferences"]["vault_auto_lock_minutes"] == 5
     assert unlocked_vault.status()["auto_lock_seconds"] == 300
+
+
+@pytest.mark.parametrize("path", ["/", "/api/services", "/health"])
+def test_every_response_forbids_framing_and_sets_a_strict_policy(path):
+    response = _raw_client().get(path)
+
+    policy = response.headers["content-security-policy"]
+    assert "frame-ancestors 'none'" in policy
+    assert "script-src 'self'" in policy and "'unsafe-inline'" not in policy
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["referrer-policy"] == "no-referrer"
+
+
+def test_rejected_requests_carry_the_security_headers_too():
+    response = _raw_client(base_url="http://evil.example").get("/api/services")
+
+    assert response.status_code == 400
+    assert response.headers["x-frame-options"] == "DENY"
+
+
+def test_frontend_needs_nothing_the_policy_forbids():
+    frontend = ROOT / "frontend"
+    html = (frontend / "index.html").read_text(encoding="utf-8")
+    scripts = "".join((frontend / name).read_text(encoding="utf-8") for name in ("app.js", "sql-connections.js"))
+    import re
+
+    assert not re.search(r"<script(?![^>]*\bsrc=)", html), "inline <script> would be blocked by script-src 'self'"
+    assert "<style" not in html and " style=" not in html
+    assert not re.search(r"\son[a-z]+=", html + scripts), "inline event handlers would be blocked"
+    assert "style=" not in scripts, "inline style attributes would be blocked by style-src 'self'"
+    assert not re.search(r"https?://(?!127\.0\.0\.1|localhost)", html), "external resources would be blocked"
