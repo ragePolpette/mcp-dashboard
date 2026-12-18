@@ -124,10 +124,13 @@ The dashboard is meant for local operator workflows. It is not a cloud secret-ma
 - **CSRF marker**: state-changing requests must send `X-Requested-With: mcp-dashboard`. A plain HTML form on another site cannot set it.
 - **Session token**: the backend generates a random token at start-up and requires it as `X-Dashboard-Token` on every state-changing request, including `kill-all` and vault deletions. The bundled frontend reads it from `GET /api/session`; local scripts can read `runtime/dashboard_session.token`, written with mode `0600` and removed on shutdown. The token changes on every restart.
 
+- **Response headers**: every response carries a strict `Content-Security-Policy` (`script-src 'self'`, no inline code, nothing from other origins), `frame-ancestors 'none'` and `X-Frame-Options: DENY`, so another site cannot frame the dashboard and trick clicks on start/stop or kill-all. The frontend must keep working without inline scripts, styles or event handlers; `tests/test_security.py` checks that.
+
 If you expose the dashboard on a LAN by extending `MCP_DASHBOARD_ALLOWED_HOSTS`, anyone who can reach the port can still obtain the token and control the services. Put an authenticating reverse proxy in front of it in that case.
 
 ### Vault
 
+- The vault holds credentials (connection strings, API keys, gateway keys). It is not where pseudonymized data lives: the mapping between placeholders and personal data belongs to the [Masach](https://github.com/ragePolpette/masach) gateway, which has its own encrypted store and must stay available while the dashboard vault is locked. The two meet through Masach's master key: run Masach as a managed service and bind its `MASACH_KEY` option to a vault reference (see the `masach` entry in `services.example.json`), so the key never sits on disk in clear. The same goes for the `MASACH_TOKEN` of the services that call it.
 - Vault references use letters, digits, `_` and `-`, with single dots as separators (for example `vault://db.dev.main`). Slashes, colons and `..` are rejected for new references; references created earlier with slashes or colons keep working as long as they resolve inside the vault store.
 - The vault locks itself after `vault_auto_lock_minutes` without vault activity (unlock, save, delete). Resolving secrets for services does not count as activity. Set it to `0` to disable auto-lock.
 - While the vault is locked, `GET /api/vault` lists reference names only, without timestamps or usage. Deleting a secret requires an unlocked vault.

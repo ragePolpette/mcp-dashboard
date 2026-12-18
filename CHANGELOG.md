@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Security
+
+- Every response carries a strict Content-Security-Policy (`script-src 'self'`, no inline code, no other origins), `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and same-origin COOP/CORP. Before, another site could frame the dashboard: inside the frame the page is same-origin, so a tricked click on start/stop or kill-all passed every request check.
+- `services.example.json` has a `masach` entry (pseudonymization gateway): its master key is a secret option meant to be bound to a vault reference and passed as `MASACH_KEY`, so the key never sits on disk in clear.
+
 ### Changed
 
 - LLM Memory follows llm-memory v2 (seven tools: note, save, supersede, recall, get, list, projects). Options: `FIREWORKS_API_KEY` (vault secret, optional: without it recall is full-text), embedding on/off, base URL, model, dimension, note lifetime. The admin view shows a summary (projects, active and closed memories, notes, embedding provider and key, active embedding version), the projects and the audit trail with a project filter; the v1 candidate queue and distillation workflow are removed, with their API routes.

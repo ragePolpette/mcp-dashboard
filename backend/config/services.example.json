@@ -60,6 +60,66 @@
           ]
         }
       ]
+    },
+    {
+      "id": "masach",
+      "name": "Masach (pseudonymization gateway)",
+      "parser_chain": [
+        "python"
+      ],
+      "rule_sets": [
+        "masach"
+      ],
+      "control": {
+        "workdir": "C:/path/to/masach",
+        "start_command": [
+          "python",
+          "-m",
+          "masach",
+          "serve",
+          "--port",
+          "8797"
+        ],
+        "host": "127.0.0.1",
+        "port": 8797,
+        "health_url": "http://127.0.0.1:8797/v1/health",
+        "startup_timeout_sec": 12,
+        "pid_file": "../../runtime/pids/masach.pid",
+        "stdout_log": "C:/path/to/masach.out.log",
+        "stderr_log": "C:/path/to/masach.err.log",
+        "env": {},
+        "options": [
+          {
+            "id": "masach_key",
+            "label": "Master key (64 hex)",
+            "description": "Chiave del vault di Masach. Tenuta nel vault della dashboard (vault://masach.key) e passata come MASACH_KEY: non serve un master.key su disco.",
+            "env_var": "MASACH_KEY",
+            "type": "string",
+            "required": true,
+            "default": "",
+            "secret": true
+          },
+          {
+            "id": "masach_home",
+            "label": "Data directory",
+            "description": "Cartella con vault.db e tokens.json.",
+            "env_var": "MASACH_HOME",
+            "type": "string",
+            "required": false,
+            "default": "",
+            "secret": false
+          }
+        ]
+      },
+      "log_sources": [
+        {
+          "path": "C:/path/to/masach.err.log",
+          "channel": "stderr",
+          "tags": [
+            "runtime"
+          ]
+        }
+      ]
     }
   ]
 }
