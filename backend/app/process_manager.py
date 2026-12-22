@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -18,6 +19,7 @@ from pathlib import Path
 from .models import ServiceControlDefinition, ServiceDefinition
 
 PORT_LOOKUP_TIMEOUT_SECONDS = 5
+_ENV_ARGUMENT_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 
 @dataclass(slots=True)
@@ -109,6 +111,17 @@ class ServiceProcessManager:
     def restart(self, service: ServiceDefinition, env_overrides: dict[str, str] | None = None) -> dict:
         with self._lock_for(service.service_id):
             stop_res = self._stop_unlocked(service)
+            if not stop_res["ok"]:
+                # Starting now would find the old process and report it as the new one.
+                return {
+                    "ok": False,
+                    "service_id": service.service_id,
+                    "action": "restart",
+                    "result": "still_running",
+                    "stop": stop_res,
+                    "start": None,
+                    "status": stop_res["status"],
+                }
             start_res = self._start_unlocked(service, env_overrides=env_overrides)
             return {
                 "ok": bool(start_res.get("ok")),
@@ -131,18 +144,19 @@ class ServiceProcessManager:
                 "status": before,
             }
 
+        env = self._build_process_env(control, env_overrides=env_overrides)
+        command = self._resolve_command(control.start_command, env)
         control.workdir.mkdir(parents=True, exist_ok=True)
         self._ensure_parent_dirs(control)
 
         stdout_handle = self._open_log_file(control.stdout_log)
         stderr_handle = self._open_log_file(control.stderr_log)
 
-        env = self._build_process_env(control, env_overrides=env_overrides)
         creationflags = self._build_creationflags()
 
         try:
             proc = subprocess.Popen(
-                control.start_command,
+                command,
                 cwd=str(control.workdir),
                 env=env,
                 stdin=subprocess.DEVNULL,
@@ -175,19 +189,14 @@ class ServiceProcessManager:
         control = self._require_control(service)
         before = self.status(service)
         pids = self._collect_candidate_pids(control, before)
-        killed_any = False
+        signalled = [pid for pid in pids if self._terminate_pid(pid)]
 
-        for pid in pids:
-            if self._terminate_pid(pid):
-                killed_any = True
-
-        if control.pid_file:
+        # The pid file stays while the process does: a service may close its port and still be finishing.
+        if self._wait_shutdown(control, signalled) and control.pid_file:
             try:
                 control.pid_file.unlink(missing_ok=True)
             except OSError:
                 pass
-
-        self._wait_shutdown(control)
         after = self.status(service)
 
         return {
@@ -195,7 +204,7 @@ class ServiceProcessManager:
             "service_id": service.service_id,
             "action": "stop",
             "result": "stopped" if not after["running"] else "still_running",
-            "killed_any": killed_any,
+            "killed_any": bool(signalled),
             "status_before": before,
             "status": after,
         }
@@ -236,6 +245,25 @@ class ServiceProcessManager:
 
         return env
 
+    @staticmethod
+    def _resolve_command(command: list[str], env: dict[str, str]) -> list[str]:
+        """Replace arguments that are exactly ``${NAME}`` with the service's own environment value.
+
+        This is how a runtime option reaches a program that reads it from the command line.
+        The value stays one argument (no shell, no splitting).
+        """
+        resolved: list[str] = []
+        for argument in command:
+            match = _ENV_ARGUMENT_RE.fullmatch(argument)
+            if match is None:
+                resolved.append(argument)
+                continue
+            value = str(env.get(match.group(1)) or "").strip()
+            if not value:
+                raise ValueError(f"Comando di avvio incompleto: {match.group(1)} non è impostata.")
+            resolved.append(value)
+        return resolved
+
     def _build_creationflags(self) -> int:
         if os.name != "nt":
             return 0
@@ -254,13 +282,15 @@ class ServiceProcessManager:
                 return
             time.sleep(0.25)
 
-    def _wait_shutdown(self, control: ServiceControlDefinition) -> None:
-        if control.port is None:
-            return
-        deadline = time.monotonic() + 5
-        while time.monotonic() < deadline:
-            if not self._is_port_open(control.host, control.port):
-                return
+    def _wait_shutdown(self, control: ServiceControlDefinition, pids: list[int]) -> bool:
+        """Wait until the port is closed and the stopped processes are gone. False on timeout."""
+        deadline = time.monotonic() + max(1, control.shutdown_timeout_sec)
+        while True:
+            port_open = self._is_port_open(control.host, control.port)
+            if not port_open and not any(self._is_pid_running(pid) for pid in pids):
+                return True
+            if time.monotonic() >= deadline:
+                return False
             time.sleep(0.2)
 
     def _read_pid(self, pid_file: Path | None) -> int | None:

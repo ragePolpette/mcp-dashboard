@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MCP Dashboard - Widget Board</title>
-  <link rel="stylesheet" href="/assets/styles.css?v=20261209-neon">
+  <link rel="stylesheet" href="/assets/styles.css?v=20261222-exodia">
   <link rel="stylesheet" href="/assets/theme-neon.css?v=20261209-neon">
 </head>
 <body>
@@ -39,6 +39,7 @@
         <button id="tabDbTargetsBtn" class="advanced-tab hidden" type="button" role="tab" aria-selected="false">DB Targets</button>
         <button id="tabRepositoriesBtn" class="advanced-tab hidden" type="button" role="tab" aria-selected="false">Repositories</button>
         <button id="tabJenkinsDemosBtn" class="advanced-tab hidden" type="button" role="tab" aria-selected="false">Destinazioni</button>
+        <button id="tabExodiaBtn" class="advanced-tab hidden" type="button" role="tab" aria-selected="false">Exodia</button>
         <button id="tabLogsBtn" class="advanced-tab" type="button" role="tab" aria-selected="false">Log</button>
         <button id="tabInspectorBtn" class="advanced-tab" type="button" role="tab" aria-selected="false">Inspector</button>
         <button id="tabMemoryBtn" class="advanced-tab" type="button" role="tab" aria-selected="false">Memory</button>
@@ -112,6 +113,65 @@
           <form id="jenkinsDemosForm" class="db-target-editor-form"></form>
         </section>
       </div>
+
+      <section id="advancedExodiaView" class="advanced-view hidden">
+        <section class="memory-admin-panel">
+          <div class="memory-admin-header">
+            <div>
+              <h3>Exodia</h3>
+              <p id="exodiaSummary" class="muted exodia-summary">Dati non caricati.</p>
+            </div>
+            <div class="memory-admin-actions">
+              <button id="exodiaPauseBtn" type="button" disabled>Pausa</button>
+              <button id="exodiaResumeBtn" type="button" disabled>Riprendi</button>
+              <button id="exodiaCycleBtn" type="button" class="btn-ok" disabled>Esegui ciclo</button>
+              <button id="exodiaReloadBtn" type="button">Ricarica Dati</button>
+            </div>
+          </div>
+          <p id="exodiaFlash" class="settings-flash hidden" role="status" aria-live="polite"></p>
+          <div id="exodiaMode" class="exodia-mode hidden"></div>
+          <div id="exodiaTiles" class="exodia-tiles"></div>
+        </section>
+
+        <section class="memory-admin-panel">
+          <h3 id="exodiaItemsTitle" class="exodia-table-title">Ticket</h3>
+          <div class="query-pane exodia-pane">
+            <table class="exodia-table exodia-items" aria-labelledby="exodiaItemsTitle">
+              <thead>
+                <tr>
+                  <th>Ticket</th>
+                  <th>Repository</th>
+                  <th>Stato</th>
+                  <th>Pull request</th>
+                  <th>Costo</th>
+                  <th>Ricordi</th>
+                  <th>Aggiornato</th>
+                </tr>
+              </thead>
+              <tbody id="exodiaItemsBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="memory-admin-panel">
+          <h3 id="exodiaRunsTitle" class="exodia-table-title">Ultimi cicli</h3>
+          <div class="query-pane exodia-pane">
+            <table class="exodia-table exodia-runs" aria-labelledby="exodiaRunsTitle">
+              <thead>
+                <tr>
+                  <th>Inizio</th>
+                  <th>Durata</th>
+                  <th>Esito</th>
+                  <th>Ticket</th>
+                  <th>PR aperte</th>
+                  <th>Costo</th>
+                </tr>
+              </thead>
+              <tbody id="exodiaRunsBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
 
       <section id="advancedOptionsView" class="advanced-view">
         <section id="optionsPanel" class="options-panel hidden">
@@ -371,8 +431,9 @@
     </section>
   </main>
 
-  <script src="/assets/app.js?v=20261209-neon"></script>
-  <script src="/assets/sql-connections.js?v=20261209-neon"></script>
+  <script src="/assets/app.js?v=20261222-exodia"></script>
+  <script src="/assets/sql-connections.js?v=20261222-exodia"></script>
+  <script src="/assets/exodia-panel.js?v=20261222-exodia"></script>
 </body>
 </html>
 

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Added
+
+- Exodia as a managed service (`exodia`, port 8786, `node src/cli.js serve --config <file>`), with one option, the configuration file. Its admin key is generated per dashboard process and passed as `EXODIA_ADMIN_TOKEN` after the user options, like the LLM Memory and Jenkins ones; it is sent only to loopback, without environment proxies or redirects.
+- Exodia panel: mode (dry-run or real), state, pull request queue, approvals waiting, spend, memory use, tickets with pull request links (http and https only) and last cycles; **Pausa**, **Riprendi**, **Esegui ciclo** (with confirmation outside dry-run). The service card shows mode and state. API: `GET /api/services/{id}/exodia-admin/{status,items,runs}`, `POST /api/services/{id}/exodia-admin/{pause,resume,cycle}`.
+- `exodia_event` log parser and alerts for failed cycles, AI runtime errors, pull requests that need a person, exhausted budget and degraded memory.
+- `services.json`: `${NAME}` arguments in `start_command` take the value of a service environment variable; `shutdown_timeout_sec` (default 5) sets how long Stop waits.
+
+### Fixed
+
+- Stop waits for the process to end, not only for its port to close, and keeps the pid file until then. Restart fails with `still_running` when the old process does not end in time; before, it reported the old process as restarted.
+- Cards showed every service as stopped for the first refresh interval after a page load.
+- Log table: long event names no longer run over the channel column.
+
 ### Removed
 
 - LLM Context, deprecated: its service entry, log rules, the `rag` service kind, the retrieval counters and trend (`context_retrieved_today`, `context_retrieval_series`) and the Write/Ingest health label. Options saved for it in `runtime/service_options.json` are ignored; a `vault://` secret created for its DSN stays in the vault until you delete it.

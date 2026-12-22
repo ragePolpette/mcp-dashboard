@@ -277,7 +277,7 @@ def test_rejected_requests_carry_the_security_headers_too():
 def test_frontend_needs_nothing_the_policy_forbids():
     frontend = ROOT / "frontend"
     html = (frontend / "index.html").read_text(encoding="utf-8")
-    scripts = "".join((frontend / name).read_text(encoding="utf-8") for name in ("app.js", "sql-connections.js"))
+    scripts = "".join((frontend / name).read_text(encoding="utf-8") for name in ("app.js", "sql-connections.js", "exodia-panel.js"))
     import re
 
     assert not re.search(r"<script(?![^>]*\bsrc=)", html), "inline <script> would be blocked by script-src 'self'"

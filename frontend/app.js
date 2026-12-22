@@ -81,6 +81,8 @@ const tabOptionsBtn = document.getElementById("tabOptionsBtn");
 const tabLogsBtn = document.getElementById("tabLogsBtn");
 const tabInspectorBtn = document.getElementById("tabInspectorBtn");
 const tabMemoryBtn = document.getElementById("tabMemoryBtn");
+const tabExodiaBtn = document.getElementById("tabExodiaBtn");
+const advancedExodiaView = document.getElementById("advancedExodiaView");
 const advancedOptionsView = document.getElementById("advancedOptionsView");
 const advancedLogsView = document.getElementById("advancedLogsView");
 const advancedInspectorView = document.getElementById("advancedInspectorView");
@@ -328,6 +330,10 @@ function supportsInspector(serviceOrId) {
 
 function supportsMemoryAdmin(serviceOrId) {
   return hasCapability(serviceOrId, "memory_admin");
+}
+
+function supportsExodiaAdmin(serviceOrId) {
+  return hasCapability(serviceOrId, "exodia_admin");
 }
 
 function getServiceState(serviceId) {
@@ -690,6 +696,9 @@ function pickDefaultAdvancedTab(service, runtime) {
   if (supportsMemoryAdmin(service)) {
     return "memory";
   }
+  if (supportsExodiaAdmin(service)) {
+    return "exodia";
+  }
   return "logs";
 }
 
@@ -739,6 +748,7 @@ function setAdvancedTab(tabName) {
   if (tabName === "db-targets" && advancedServiceId !== "llm-sql-db-mcp") tabName = "options";
   if (tabName === "repositories" && advancedServiceId !== "llm-bitbucket-mcp") tabName = "options";
   if (tabName === "jenkins-demos" && advancedServiceId !== "llm-jenkins-mcp") tabName = "options";
+  if (tabName === "exodia" && !supportsExodiaAdmin(advancedServiceId)) tabName = "options";
   if (tabName !== "db-targets") {
     const password = document.getElementById("sqlPassword");
     if (password) password.value = "";
@@ -749,6 +759,7 @@ function setAdvancedTab(tabName) {
     { name: "db-targets", button: tabDbTargetsBtn, view: advancedDbTargetsView, enabled: advancedServiceId === "llm-sql-db-mcp" },
     { name: "repositories", button: tabRepositoriesBtn, view: advancedRepositoriesView, enabled: advancedServiceId === "llm-bitbucket-mcp" },
     { name: "jenkins-demos", button: tabJenkinsDemosBtn, view: advancedJenkinsDemosView, enabled: advancedServiceId === "llm-jenkins-mcp" },
+    { name: "exodia", button: tabExodiaBtn, view: advancedExodiaView, enabled: supportsExodiaAdmin(advancedServiceId) },
     { name: "logs", button: tabLogsBtn, view: advancedLogsView, enabled: true },
     {
       name: "inspector",
@@ -2846,6 +2857,9 @@ function scheduleAutoRefresh() {
           if (supportsAlerts(service)) {
             renderAlertsForAdvanced(service.id);
           }
+          if (supportsExodiaAdmin(service) && advancedActiveTab === "exodia") {
+            refreshExodiaPanel(service.id);
+          }
         } else {
           stopAdvancedStream();
           advancedServiceId = null;
@@ -2930,6 +2944,10 @@ function renderCards() {
     lineOne.textContent = `${endpoint} | ${pidLabel}`;
     const lineTwo = document.createElement("div");
     lineTwo.textContent = `Health: ${healthLabel(runtime)} | Opzioni: ${optsCount}`;
+    const exodiaLine = supportsExodiaAdmin(service) ? exodiaCardLine(runtime) : null;
+    if (exodiaLine) {
+      meta.appendChild(exodiaLine);
+    }
     meta.appendChild(lineOne);
     meta.appendChild(lineTwo);
     if (runtime.last_error && runtime.last_error !== "status_not_loaded") {
@@ -4170,6 +4188,9 @@ async function controlAction(serviceId, action) {
   const service = services.find(item => item.id === serviceId);
   const serviceName = service?.name || serviceId;
   const actionLabel = controlActionLabel(action);
+  if (!confirmExodiaInterruption(serviceId, action)) {
+    return;
+  }
   state.actionBusy = true;
   state.pendingAction = action;
   renderCards();
@@ -4396,6 +4417,10 @@ async function openAdvanced(serviceId) {
   ]);
 
   if (serviceId === "llm-sql-db-mcp") await loadDbTargets();
+  if (supportsExodiaAdmin(service)) {
+    setExodiaFlash("");
+    await refreshExodiaPanel(serviceId);
+  }
   advancedTitle.textContent = `Dettaglio: ${service.name}`;
   renderAdvancedMeta(service);
   renderAdvancedInspectorTitles(service);
@@ -4479,6 +4504,9 @@ async function reloadAdvanced() {
   ]);
 
   const service = services.find(s => s.id === advancedServiceId);
+  if (supportsExodiaAdmin(service)) {
+    await refreshExodiaPanel(service.id);
+  }
   if (service) {
     rebuildSourceFilterOptions(service);
     if (advancedFilters.source) {
@@ -4704,6 +4732,7 @@ async function boot() {
 
   try {
     await refreshDashboardOverview({ tail: Math.max(currentRecentRowsLimit() * 8, 2000), recentCount: 1 });
+    renderCards();
   } catch (err) {
     console.warn("Dashboard overview bootstrap failed:", err);
   }

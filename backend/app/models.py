@@ -41,6 +41,7 @@ class ServiceControlDefinition:
     port: int | None = None
     health_url: str | None = None
     startup_timeout_sec: int = 12
+    shutdown_timeout_sec: int = 5
     pid_file: Path | None = None
     stdout_log: Path | None = None
     stderr_log: Path | None = None

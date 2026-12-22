@@ -130,11 +130,11 @@ class ServiceRegistry:
         port_value = control.get("port")
         port = int(port_value) if isinstance(port_value, int) or (isinstance(port_value, str) and port_value.strip().isdigit()) else None
 
-        startup_timeout_raw = control.get("startup_timeout_sec", 12)
-        try:
-            startup_timeout_sec = max(1, int(startup_timeout_raw))
-        except (TypeError, ValueError):
-            startup_timeout_sec = 12
+        def timeout_seconds(key: str, default: int) -> int:
+            try:
+                return max(1, int(control.get(key, default)))
+            except (TypeError, ValueError):
+                return default
 
         runtime_project = _is_runtime_project(base_dir)
 
@@ -156,7 +156,8 @@ class ServiceRegistry:
             host=str(control.get("host", "127.0.0.1")).strip() or "127.0.0.1",
             port=port,
             health_url=str(control.get("health_url", "")).strip() or None,
-            startup_timeout_sec=startup_timeout_sec,
+            startup_timeout_sec=timeout_seconds("startup_timeout_sec", 12),
+            shutdown_timeout_sec=timeout_seconds("shutdown_timeout_sec", 5),
             pid_file=resolve_opt_path("pid_file"),
             stdout_log=resolve_opt_path("stdout_log"),
             stderr_log=resolve_opt_path("stderr_log"),
