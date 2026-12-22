@@ -128,7 +128,7 @@ class FakeExodia:
         return {
             "state": self.state, "paused": self.paused, "dryRun": self.dry_run,
             "trustLevel": "simulate" if self.dry_run else "execute",
-            "runtime": {"provider": "claude-code", "model": "sonnet"}, "startedAt": self.started_at,
+            "runtime": {"provider": "claude-code", "model": "test-model"}, "startedAt": self.started_at,
             "lastCycle": {**{key: last[key] for key in ("id", "startedAt", "endedAt", "status", "error")},
                           "followUps": 1, "intake": last["ticketCount"]} if last else None,
             "nextCycleAt": None if self.state != "idle" else _ago(-11),

@@ -30,7 +30,7 @@ class Element {
 }
 
 const STATUS = {
-  state: 'idle', paused: false, dryRun: true, trustLevel: 'simulate', runtime: {provider: 'claude-code', model: 'sonnet'},
+  state: 'idle', paused: false, dryRun: true, trustLevel: 'simulate', runtime: {provider: 'claude-code', model: 'test-model'},
   startedAt: '2026-12-22T08:00:00Z', nextCycleAt: '2026-12-22T10:15:00Z',
   lastCycle: {id: 'c1', startedAt: '2026-12-22T10:00:00Z', endedAt: '2026-12-22T10:05:30Z', status: 'completed', error: null, followUps: 1, intake: 0},
   queue: {openPullRequests: 2, actionable: 1, waitingReview: 1, needsHuman: 0}, approvals: {pending: 0},
@@ -96,7 +96,7 @@ test('normal state shows mode, queue, spend, tickets and cycles', async () => {
   assert.deepEqual(c.calls.sort(), ['items', 'runs?limit=20', 'status'].map(x => `GET /api/services/exodia/exodia-admin/${x}`));
   assert.match(c.el('exodiaMode').textContent, /Dry-run.*nessuna scrittura/);
   assert.match(c.el('exodiaMode').className, /exodia-mode-dry/);
-  assert.match(c.el('exodiaSummary').textContent, /In attesa.*claude-code · sonnet.*simulate/);
+  assert.match(c.el('exodiaSummary').textContent, /In attesa.*claude-code · test-model.*simulate/);
   const tiles = c.el('exodiaTiles').textContent;
   for (const text of ['PR aperte in coda 2 da lavorare 1', 'nessuna domanda aperta', '3,26', '41,90', 'Ricordi usati (LLM Memory) 11', 'PR integrate 4', '5 min 30 s', 'PR riprese 1 · ticket nuovi 0']) {
     assert.ok(tiles.includes(text), `${text} not in: ${tiles}`);
