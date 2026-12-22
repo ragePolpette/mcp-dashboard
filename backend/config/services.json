@@ -651,6 +651,26 @@
             "secret": false,
             "required": true,
             "default": "config/local/harness.local.json"
+          },
+          {
+            "id": "atlassian_email",
+            "label": "Email Atlassian",
+            "type": "string",
+            "env_var": "ATLASSIAN_EMAIL",
+            "description": "Email dell'account che possiede il token API Atlassian. Serve solo se Exodia accede al server MCP ufficiale di Atlassian con un token; lasciala vuota con il login dal browser.",
+            "secret": false,
+            "required": false,
+            "default": ""
+          },
+          {
+            "id": "atlassian_api_token",
+            "label": "Token API Atlassian",
+            "type": "string",
+            "env_var": "ATLASSIAN_API_TOKEN",
+            "description": "Token API Atlassian per Jira e Bitbucket, con gli ambiti agent-interface. Usa un riferimento del vault (per esempio vault://atlassian.exodia).",
+            "secret": true,
+            "required": false,
+            "default": ""
           }
         ]
       },

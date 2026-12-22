@@ -243,6 +243,8 @@ def test_configuration_matches_the_exodia_contract():
     assert service.parser_chain[0] == "exodia_event" and "exodia_admin" in service.capabilities
     options = {option.env_var: option for option in control.options}
     assert options["EXODIA_CONFIG"].default == "config/local/harness.local.json"
+    assert options["ATLASSIAN_API_TOKEN"].secret and not options["ATLASSIAN_EMAIL"].secret
+    assert not options["ATLASSIAN_API_TOKEN"].required and not options["ATLASSIAN_EMAIL"].required
     # Neither the generated admin key nor the AI runtime credentials are dashboard options.
     assert not [name for name in options if name.startswith("ANTHROPIC") or "ADMIN" in name]
     assert set(service.rule_sets) <= set(json.loads((CONFIG / "log_rules.json").read_text(encoding="utf-8"))["rule_sets"])
@@ -250,6 +252,37 @@ def test_configuration_matches_the_exodia_contract():
     assert len(ports) == len(set(ports))
     example = ServiceRegistry(CONFIG / "services.example.json").get("exodia")
     assert example.control.start_command == control.start_command and example.capabilities == service.capabilities
+
+
+def test_atlassian_token_comes_from_the_vault(monkeypatch, tmp_path):
+    secret, reference = "ATATT-canary-value", "vault://atlassian.exodia"
+    vault = main.DashboardSecretVault(tmp_path / "vault")
+    state = tmp_path / "service_options.json"
+    options = main.ServiceOptionsManager(state, vault=vault)
+    monkeypatch.setattr(main, "vault_manager", vault)
+    monkeypatch.setattr(main, "options_manager", options)
+    calls = []
+    monkeypatch.setattr(main.process_manager, "start", lambda *_args, **_kwargs: calls.append("start"))
+    monkeypatch.setattr(main.process_manager, "restart", lambda *_args, **_kwargs: calls.append("restart"))
+    monkeypatch.setattr(main.process_manager, "stop", lambda *_args, **_kwargs: calls.append("stop") or {"ok": True})
+    vault.initialize("Passphrase-2026!")
+    vault.upsert_secret(reference, secret)
+
+    with dashboard_client(main.app) as client:
+        values = {"atlassian_email": "bot@example.invalid", "atlassian_api_token": {"source": "vault", "ref": reference}}
+        saved = client.post("/api/services/exodia/options", json={"values": values})
+        assert saved.status_code == 200 and secret not in saved.text
+        assert secret not in state.read_text(encoding="utf-8") and reference in state.read_text(encoding="utf-8")
+        env = main._runtime_env_overrides(main.registry.get("exodia"))
+        assert (env["ATLASSIAN_EMAIL"], env["ATLASSIAN_API_TOKEN"]) == ("bot@example.invalid", secret)
+
+        # A locked vault refuses start and restart before anything is stopped, and never prevents a stop.
+        vault.lock()
+        for action in ("start", "restart"):
+            refused = client.post(f"/api/services/exodia/{action}")
+            assert refused.status_code == 400 and "Vault bloccato" in refused.json()["detail"]
+        assert client.post("/api/services/exodia/stop").status_code == 200
+        assert calls == ["stop"]
 
 
 def _free_port() -> int:

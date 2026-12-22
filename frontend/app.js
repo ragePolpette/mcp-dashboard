@@ -1455,7 +1455,7 @@ function optionGroupDefinitions(serviceId) {
       id: "credentials",
       title: "Credenziali e segreti",
       description: "Token, chiavi e connessioni. Meglio dal vault: restano cifrati e sopravvivono ai riavvii.",
-      match: opt => Boolean(opt.secret) || /(connection|secret|token|vault|password)/i.test(opt.id)
+      match: opt => Boolean(opt.secret) || /(connection|secret|token|vault|password|email)/i.test(opt.id)
     }
   ];
   if (isSqlMcpService(serviceId)) {
