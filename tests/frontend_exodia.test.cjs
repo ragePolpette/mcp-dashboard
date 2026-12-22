@@ -44,7 +44,11 @@ const ITEM = {ticketKey: 'DEMO-1', summary: 'Titolo', repoTarget: 'api', phase: 
 const RUN = {id: 'c1', kind: 'cycle', startedAt: '2026-12-22T10:00:00Z', endedAt: '2026-12-22T10:05:30Z', status: 'failed',
   ticketCount: 1, pullRequestsOpened: 0, costUsd: 0.004, error: 'timeout'};
 
-function panel({status = STATUS, items = [], runs = [], running = true, health = {state: 'idle', dryRun: true}, confirm = true, fail = {}} = {}) {
+// The real function: the panel and the cards must agree on when Exodia is stopping.
+const appSource = fs.readFileSync(path.join(frontendDir, 'app.js'), 'utf8');
+const runtimeStateSource = /function effectiveRuntimeState[\s\S]*?\n}\n/.exec(appSource)[0];
+
+function panel({status = STATUS, items = [], runs = [], running = true, stopping = false, controllable = true, ui = {}, health = {state: 'idle', dryRun: true}, confirm = true, fail = {}} = {}) {
   const elements = new Map();
   const calls = [];
   const confirms = [];
@@ -58,8 +62,12 @@ function panel({status = STATUS, items = [], runs = [], running = true, health =
       return elements.get(id);
     }},
     window: {confirm: text => { confirms.push(text); return confirm; }},
-    supportsExodiaAdmin: id => id === 'exodia',
-    getRuntimeStatus: () => ({running, health_details: running ? health : null}),
+    supportsExodiaAdmin: service => (service.id || service) === 'exodia',
+    runtime: {running, stopping, control_available: controllable, health_details: running ? health : null},
+    getRuntimeStatus: () => ctx.runtime,
+    getServiceState: () => ui,
+    services: [{id: 'llm-memory'}, {id: 'exodia'}],
+    controls: [], controlAction: (id, action) => ctx.controls.push(`${action} ${id}`),
     refreshServiceStatus: async () => {}, setAdvancedTab: () => {}, renderCards: () => { ctx.renders += 1; },
     showNotice: message => ctx.notices.push(message),
     formatTimestamp: value => (value ? `T(${value})` : 'n/d'),
@@ -72,7 +80,7 @@ function panel({status = STATUS, items = [], runs = [], running = true, health =
     }
   };
   vm.createContext(ctx);
-  vm.runInContext(source, ctx);
+  vm.runInContext(runtimeStateSource + source, ctx);
   ctx.el = id => ctx.document.getElementById(id);
   return ctx;
 }
@@ -142,8 +150,8 @@ test('empty, stopped and failing Exodia each say what is going on', async () => 
   const stopped = panel({running: false});
   await stopped.refreshExodiaPanel('exodia');
   assert.deepEqual(stopped.calls, []);
-  assert.match(stopped.el('exodiaSummary').textContent, /Exodia è fermo/);
-  assert.match(stopped.el('exodiaItemsBody').textContent, /Avvia Exodia/);
+  assert.match(stopped.el('exodiaSummary').textContent, /Spenta.*Resta spenta finché non la riaccendi, anche se riavvii la dashboard/);
+  assert.match(stopped.el('exodiaItemsBody').textContent, /Accendi Exodia/);
   assert.match(stopped.el('exodiaMode').className, /hidden/);
   assert.equal(stopped.el('exodiaPauseBtn').disabled, true);
 
@@ -201,17 +209,105 @@ test('an unchanged refresh leaves the rendered rows alone and a late answer is i
   assert.equal(c.getExodiaState('exodia').error, 'newer answer');
 });
 
-test('stopping Exodia during a cycle asks first; other cases do not', () => {
-  const busy = panel({health: {state: 'running', dryRun: false}, confirm: false});
-  assert.equal(busy.confirmExodiaInterruption('exodia', 'stop'), false);
-  assert.equal(busy.confirmExodiaInterruption('exodia', 'restart'), false);
-  assert.equal(busy.confirmExodiaInterruption('exodia', 'start'), true);
-  assert.equal(busy.confirmExodiaInterruption('llm-memory', 'stop'), true);
-  assert.equal(panel({confirm: false}).confirmExodiaInterruption('exodia', 'stop'), true);
+const buttons = c => ['Start', 'Stop', 'Pause'].map(name => Number(!c.el(`exodia${name}Btn`).disabled));
+
+test('Spegni and Accendi follow the process, not what Exodia answers', async () => {
+  const on = panel();
+  await on.refreshExodiaPanel('exodia');
+  assert.deepEqual(buttons(on), [0, 1, 1]);
+  on.el('exodiaStopBtn').listeners.click();
+  assert.deepEqual(on.controls, ['stop exodia']);
+
+  const paused = panel({status: {...STATUS, state: 'paused'}});
+  await paused.refreshExodiaPanel('exodia');
+  assert.deepEqual(buttons(paused), [0, 1, 0]);
+
+  const off = panel({running: false});
+  await off.refreshExodiaPanel('exodia');
+  assert.deepEqual(buttons(off), [1, 0, 0]);
+  off.el('exodiaStartBtn').listeners.click();
+  assert.deepEqual(off.controls, ['start exodia']);
+
+  // Key of an earlier dashboard process, or no answer at all: it can still be switched off.
+  const denied = panel({fail: {status: 'chiave', items: 'chiave', runs: 'chiave'}});
+  await denied.refreshExodiaPanel('exodia');
+  assert.deepEqual(buttons(denied), [0, 1, 0]);
+
+  const unmanaged = panel({controllable: false});
+  await unmanaged.refreshExodiaPanel('exodia');
+  assert.deepEqual(buttons(unmanaged), [0, 0, 1]);
+});
+
+test('while it stops the panel says so, keeps the data and offers nothing to press', async () => {
+  const cases = {
+    'this tab': c => Object.assign(c.getServiceState(), {actionBusy: true, pendingAction: 'stop'}),
+    'another tab or kill-all': c => { c.runtime.stopping = true; },
+    'Exodia itself': c => { c.runtime.health_details = {state: 'stopping', dryRun: true}; }
+  };
+  for (const [who, change] of Object.entries(cases)) {
+    const c = panel({items: [ITEM], ui: {}});
+    await c.refreshExodiaPanel('exodia');
+    change(c);
+    const before = c.calls.length;
+    await c.refreshExodiaPanel('exodia');
+    assert.equal(c.calls.length, before, `${who}: no request to a port that is closing`);
+    assert.match(c.el('exodiaSummary').textContent, /^In arresto.*in modo ordinato/, who);
+    assert.equal(c.el('exodiaStopBtn').textContent, 'In arresto…');
+    assert.deepEqual(buttons(c), [0, 0, 0], who);
+    assert.match(c.el('exodiaItemsBody').textContent, /DEMO-1/);
+    assert.equal(c.exodiaCardLine('exodia').textContent, 'In arresto');
+  }
+  const late = panel({stopping: true});
+  await late.refreshExodiaPanel('exodia');
+  assert.match(late.el('exodiaItemsBody').textContent, /si sta spegnendo/);
+});
+
+test('switching off asks first during a cycle, in real mode or when Exodia does not answer', async () => {
+  const cases = [
+    [{state: 'running', dryRun: true}, /ciclo: verrà interrotto/],
+    [{state: 'idle', dryRun: false}, /modalità reale/],
+    [{state: 'paused'}, /modalità reale/],
+    [null, /non risponde/]
+  ];
+  for (const [health, text] of cases) {
+    const c = panel({health, confirm: false});
+    assert.equal(c.confirmExodiaInterruption('exodia', 'stop'), false);
+    assert.match(c.confirms[0], text);
+    assert.match(c.confirms[0], /usa Pausa[\s\S]*Spegnere Exodia\?$/);
+    assert.equal(c.confirmExodiaInterruption('exodia', 'restart'), false);
+    assert.match(c.confirms[1], /Riavviare Exodia\?$/);
+    assert.equal(c.confirmExodiaInterruption('exodia', 'start'), true);
+    assert.equal(c.confirmExodiaInterruption('llm-memory', 'stop'), true);
+    assert.match(c.exodiaKillAllWarning(), text);
+  }
+  const quiet = panel({confirm: false});
+  assert.equal(quiet.confirmExodiaInterruption('exodia', 'stop'), true);
+  assert.equal(quiet.exodiaKillAllWarning(), '');
+  assert.equal(panel({running: false, confirm: false}).confirmExodiaInterruption('exodia', 'stop'), true);
+
+  const denied = panel({health: {state: 'running', dryRun: true}, fail: {status: 'chiave'}, confirm: false});
+  await denied.refreshExodiaPanel('exodia');
+  denied.confirmExodiaInterruption('exodia', 'stop');
+  assert.match(denied.confirms[0], /probabilmente forzata/);
+});
+
+test('the outcome says whether Exodia closed by itself', () => {
+  const c = panel();
+  const text = (action, payload) => c.exodiaControlNotice(action, payload).message;
+  assert.equal(text('stop', {graceful: true}), 'Exodia spenta.');
+  assert.equal(text('stop', {graceful: null, result: 'already_stopped'}), 'Exodia spenta.');
+  assert.equal(text('start', {}), 'Exodia accesa.');
+  assert.equal(text('restart', {stop: {graceful: true}}), 'Exodia riavviata.');
+  assert.match(text('stop', {graceful: false, graceful_reason: 'key_rejected'}), /chiusura forzata.*non ne accetta la chiave/);
+  assert.match(text('restart', {stop: {graceful: false, graceful_reason: 'timeout'}}), /riavviata, ma.*tempo previsto/);
+  assert.match(text('stop', {graceful: false, graceful_reason: 'toString'}), /non si è chiusa da sola/);
+  assert.equal(c.exodiaControlNotice('stop', {graceful: false}).options.kind, 'warn');
+  assert.match(c.exodiaControlFailure({result: 'still_running'}), /ancora accesa/);
+  assert.equal(c.exodiaControlFailure({result: 'stopped'}), '');
 });
 
 test('the service card shows mode and state from /health', () => {
-  const c = panel();
-  assert.equal(c.exodiaCardLine({running: true, health_details: {state: 'paused', dryRun: false}}).textContent, 'Reale In pausa');
-  assert.equal(c.exodiaCardLine({running: false, health_details: null}), null);
+  assert.equal(panel({health: {state: 'paused', dryRun: false}}).exodiaCardLine('exodia').textContent, 'Reale In pausa');
+  assert.equal(panel({running: false}).exodiaCardLine('exodia').textContent, 'Spenta');
+  assert.equal(panel({health: null}).exodiaCardLine('exodia'), null);
 });

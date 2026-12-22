@@ -444,6 +444,9 @@ function effectiveRuntimeState(runtime, uiState = null) {
   if (!runtime.running) {
     return "stopped";
   }
+  if (runtime.stopping) {
+    return "stopping"; // asked from another tab, or by kill-all
+  }
   if (runtime.health_ok === false) {
     return "unhealthy";
   }
@@ -2871,12 +2874,13 @@ function scheduleAutoRefresh() {
 }
 
 async function killEmAll() {
-  if (!window.confirm("Questo fermerà tutti gli MCP e la dashboard. Continuare?")) {
+  if (!window.confirm(`Questo fermerà tutti gli MCP e la dashboard.${exodiaKillAllWarning()} Continuare?`)) {
     return;
   }
   killAllBtn.disabled = true;
   refreshAllBtn.disabled = true;
   stopAdvancedStream();
+  showNotice("Arresto di tutti i servizi in corso: può richiedere qualche decina di secondi.", { kind: "info" });
   try {
     await apiJson("/api/control/kill-all", { method: "POST" });
     dashboardPidText.textContent = `PID: ${dashboardStatus.pid || "n/d"} | arresto in corso`;
@@ -2944,7 +2948,7 @@ function renderCards() {
     lineOne.textContent = `${endpoint} | ${pidLabel}`;
     const lineTwo = document.createElement("div");
     lineTwo.textContent = `Health: ${healthLabel(runtime)} | Opzioni: ${optsCount}`;
-    const exodiaLine = supportsExodiaAdmin(service) ? exodiaCardLine(runtime) : null;
+    const exodiaLine = supportsExodiaAdmin(service) ? exodiaCardLine(service.id) : null;
     if (exodiaLine) {
       meta.appendChild(exodiaLine);
     }
@@ -2979,15 +2983,17 @@ function renderCards() {
     controls.className = "widget-actions";
 
     const isRunning = Boolean(runtime.running);
+    const isStopping = effectiveRuntimeState(runtime, state) === "stopping";
     const toggleBtn = document.createElement("button");
-    toggleBtn.textContent = isRunning ? "Stop" : "Start";
+    const toggleLabels = supportsExodiaAdmin(service) ? ["Spegni", "Accendi"] : ["Stop", "Start"];
+    toggleBtn.textContent = toggleLabels[isRunning ? 0 : 1];
     toggleBtn.className = isRunning ? "btn-warn" : "btn-ok";
-    toggleBtn.disabled = state.actionBusy || !runtime.control_available;
+    toggleBtn.disabled = state.actionBusy || isStopping || !runtime.control_available;
     toggleBtn.addEventListener("click", () => controlAction(service.id, isRunning ? "stop" : "start"));
 
     const restartBtn = document.createElement("button");
     restartBtn.textContent = "Restart";
-    restartBtn.disabled = state.actionBusy || !runtime.control_available || !isRunning;
+    restartBtn.disabled = state.actionBusy || isStopping || !runtime.control_available || !isRunning;
     restartBtn.addEventListener("click", () => controlAction(service.id, "restart"));
 
     const advancedBtn = document.createElement("button");
@@ -4194,10 +4200,16 @@ async function controlAction(serviceId, action) {
   state.actionBusy = true;
   state.pendingAction = action;
   renderCards();
+  const isExodia = supportsExodiaAdmin(serviceId);
+  if (isExodia && advancedServiceId === serviceId) {
+    renderAdvancedMeta(service);
+    renderExodiaForAdvanced(serviceId);
+  }
   try {
     const payload = await apiJson(`/api/services/${serviceId}/${action}`, { method: "POST" });
     if (payload && payload.ok === false) {
       const detail =
+        (isExodia ? exodiaControlFailure(payload) : "") ||
         payload?.status?.last_error ||
         payload?.start?.status?.last_error ||
         payload?.result ||
@@ -4205,7 +4217,12 @@ async function controlAction(serviceId, action) {
       throw new Error(detail);
     }
     const done = { start: "avviato", stop: "fermato", restart: "riavviato" }[action] || "aggiornato";
-    showNotice(`${serviceName} ${done}.`, { kind: "success", timeoutMs: 4000 });
+    if (isExodia) {
+      const notice = exodiaControlNotice(action, payload);
+      showNotice(notice.message, notice.options);
+    } else {
+      showNotice(`${serviceName} ${done}.`, { kind: "success", timeoutMs: 4000 });
+    }
   } catch (error) {
     console.error(`Control action failed (${serviceId}:${action})`, error);
     const runtime = getRuntimeStatus(serviceId);

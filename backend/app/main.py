@@ -63,7 +63,19 @@ registry = ServiceRegistry(SERVICES_CONFIG)
 rule_engine = LogRuleEngine(RULES_CONFIG)
 pipeline = LogPipeline(rule_engine)
 alert_engine = AlertEngine(ALERTS_CONFIG)
-process_manager = ServiceProcessManager()
+
+
+def _shutdown_request_for(service):
+    """Services that can end by themselves are asked before being killed (stop, restart, kill-all, hide)."""
+    return exodia_admin_client.request_shutdown if EXODIA_ADMIN_CAPABILITY in service.capabilities else None
+
+
+def _orderly_first(services) -> list[Any]:
+    # Exodia releases its claim on llm-memory and finishes its pull request while the MCP servers are still up.
+    return sorted(services, key=lambda service: _shutdown_request_for(service) is None)
+
+
+process_manager = ServiceProcessManager(_shutdown_request_for)
 vault_manager = DashboardSecretVault(VAULT_ROOT)
 options_manager = ServiceOptionsManager(OPTIONS_STATE, vault=vault_manager)
 options_manager.scrub_persisted_secrets(registry.list_services())
@@ -736,7 +748,7 @@ def dashboard_settings_update(payload: DashboardSettingsUpdatePayload) -> dict[s
     )
 
     stopped: list[dict[str, Any]] = []
-    for service in services:
+    for service in _orderly_first(services):
         if before["service_visibility"].get(service.service_id, True) and not after["service_visibility"].get(service.service_id, True):
             if service.control is None:
                 continue
@@ -747,6 +759,7 @@ def dashboard_settings_update(payload: DashboardSettingsUpdatePayload) -> dict[s
                     "service_id": service.service_id,
                     "ok": bool(result.get("ok")),
                     "result": result.get("result"),
+                    **({"graceful": result["graceful"]} if "graceful" in result else {}),
                 }
             )
 
@@ -1274,7 +1287,7 @@ def kill_all() -> dict[str, Any]:
     stopped: list[dict[str, Any]] = []
     failed: list[dict[str, Any]] = []
 
-    for service in registry.list_services():
+    for service in _orderly_first(registry.list_services()):
         if service.control is None or service.service_id == "mcp-dashboard":
             continue
         try:
@@ -1287,6 +1300,7 @@ def kill_all() -> dict[str, Any]:
                     "service_id": service.service_id,
                     "ok": bool(result.get("ok")),
                     "result": result.get("result"),
+                    **({"graceful": result["graceful"]} if "graceful" in result else {}),
                 }
             )
         except Exception as exc:  # noqa: BLE001  # pragma: no cover - defensive surface for control plane

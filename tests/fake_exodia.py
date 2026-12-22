@@ -64,7 +64,11 @@ def sample_runs() -> list[dict]:
 
 
 class FakeExodia:
-    """The Exodia admin surface. ``scenario`` is "normal" or "empty"."""
+    """The Exodia admin surface. ``scenario`` is "normal" or "empty".
+
+    After ``POST /admin/shutdown`` the state is "stopping" and ``shutdown_requested`` is set: as in
+    Exodia the server keeps answering until the caller (``main``) has finished and closes it.
+    """
 
     def __init__(self, *, token: str | None = "test-admin-key", port: int = 0, scenario: str = "normal",
                  dry_run: bool = True, cycle_seconds: float = 0.0, emit=None):
@@ -78,6 +82,7 @@ class FakeExodia:
         self.runs = sample_runs() if scenario == "normal" else []
         self.requests: list[tuple[str, str, str | None]] = []
         self.override: dict[str, tuple[int, object]] = {}  # path -> (status, body), to simulate faults
+        self.shutdown_requested = threading.Event()
         self._lock = threading.Lock()
         fake = self
 
@@ -165,10 +170,20 @@ class FakeExodia:
                 return 200, {"runs": self.runs[:int(query.get("limit", ["20"])[0])]}
         elif path in {"/admin/pause", "/admin/resume", "/admin/cycle"}:
             return self._act(path.removeprefix("/admin/"))
+        elif path == "/admin/shutdown":
+            return self._shut_down()
         return 404, {"error": {"code": "not_found", "message": "Not found"}}
+
+    def _shut_down(self):
+        with self._lock:  # every state is fine, asking again too
+            self.state = "stopping"
+            self.shutdown_requested.set()
+        return 202, {"ok": True, "state": "stopping"}
 
     def _act(self, action: str):
         with self._lock:
+            if self.state == "stopping":
+                return 409, {"error": {"code": "conflict", "message": "Exodia is stopping"}}
             if action == "cycle":
                 if self.state != "idle":
                     return 409, {"error": {"code": "conflict", "message": ""}}
@@ -185,12 +200,12 @@ class FakeExodia:
                "status": "running", "ticketCount": 0, "pullRequestsOpened": 0, "costUsd": 0, "error": None}
         self.runs.insert(0, run)
         self.emit("exodia.cycle.started", runId=run["id"])
-        time.sleep(self.cycle_seconds)
+        status = "interrupted" if self.shutdown_requested.wait(self.cycle_seconds) else "completed"
         with self._lock:
-            run.update(endedAt=_ago(0), status="completed")
+            run.update(endedAt=_ago(0), status=status)
             if self.state == "running":
                 self.state = "idle"
-        self.emit("exodia.cycle.completed", runId=run["id"], status="completed", costUsd=0,
+        self.emit("exodia.cycle.completed", runId=run["id"], status=status, costUsd=0,
                   durationMs=round((time.monotonic() - started) * 1000))
 
 
@@ -202,9 +217,9 @@ def main(argv: list[str]) -> int:
     if len(argv) != 3 or argv[:2] != ["serve", "--config"]:
         print("usage: fake_exodia.py serve --config <file>", file=sys.stderr)
         return 2
-    stopped = threading.Event()
+    signalled = threading.Event()
     for name in ("SIGTERM", "SIGINT"):
-        signal.signal(getattr(signal, name), lambda *_args: stopped.set())
+        signal.signal(getattr(signal, name), lambda *_args: signalled.set())
     fake = FakeExodia(
         token=os.environ.get("EXODIA_ADMIN_TOKEN"),
         port=int(os.environ.get("FAKE_EXODIA_PORT", "8786")),
@@ -214,11 +229,18 @@ def main(argv: list[str]) -> int:
         emit=_print_event,
     )
     _print_event("exodia.started", config=argv[2])
-    stopped.wait()
+    # Polling: a signal delivered to another thread does not wake a wait without a timeout.
+    while not (signalled.is_set() or fake.shutdown_requested.wait(0.1)):
+        pass
+    while os.environ.get("FAKE_EXODIA_HANG") == "1":
+        time.sleep(1)  # accepted, but never ends: only a forced kill helps
+    reason = "dashboard" if fake.shutdown_requested.is_set() else "signal"
     fake.state = "stopping"
-    fake.close()  # like Exodia, the port closes first and the process ends a little later
+    fake.shutdown_requested.set()  # ends a running cycle
+    time.sleep(float(os.environ.get("FAKE_EXODIA_SHUTDOWN_SECONDS", "0")))  # still answering
+    fake.close()  # the port closes first and the process ends a little later
     time.sleep(float(os.environ.get("FAKE_EXODIA_DRAIN_SECONDS", "0")))
-    _print_event("exodia.stopped")
+    _print_event("exodia.stopped", reasonCode=reason)
     return 0
 
 

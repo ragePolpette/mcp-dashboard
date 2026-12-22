@@ -1,14 +1,18 @@
-"""Client for the Exodia admin endpoints (/admin/status, /admin/items, /admin/runs, pause, resume, cycle).
+"""Client for the Exodia admin endpoints (/admin/status, /admin/items, /admin/runs, pause, resume, cycle, shutdown).
 
 Exodia (``node src/cli.js serve``) protects /admin/* with its own admin key (EXODIA_ADMIN_TOKEN).
 The key is generated once per dashboard process and passed to the service at start
 (``runtime_env()``), like the llm-memory and Jenkins admin keys; it is never persisted or
 returned by the API. An Exodia started by hand or by a previous dashboard process does not
 know it and answers 401/403 until it is restarted from the dashboard.
+
+Shutdown is not a proxy action: the process manager asks for it when the service is stopped, so
+there is one way to switch Exodia off and it always checks that the process has ended.
 """
 
 from __future__ import annotations
 
+import http.client
 import json
 import secrets
 import urllib.error
@@ -28,8 +32,9 @@ _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 class ExodiaAdminError(RuntimeError):
     """Raised when the Exodia admin surface cannot be used."""
 
-    def __init__(self, message: str, *, status_code: int = 502):
+    def __init__(self, message: str, *, status_code: int = 502, code: str = "refused"):
         self.message = message
+        self.code = code
         self.status_code = status_code
         super().__init__(message)
 
@@ -94,7 +99,8 @@ class ExodiaAdminClient:
             detail = self._error_detail(exc)
             if exc.code in (401, 403):
                 raise ExodiaAdminError(
-                    "Exodia rifiuta la chiave della dashboard: riavvia il servizio dalla dashboard.", status_code=409
+                    "Exodia rifiuta la chiave della dashboard: riavvia il servizio dalla dashboard.", status_code=409,
+                    code="key_rejected",
                 ) from exc
             if exc.code == 409:
                 raise ExodiaAdminError(
@@ -102,17 +108,19 @@ class ExodiaAdminClient:
                     status_code=409,
                 ) from exc
             raise ExodiaAdminError(detail or f"Exodia ha risposto HTTP {exc.code}.") from exc
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            raise ExodiaAdminError("Exodia non raggiungibile: avvia il servizio o controlla i log.") from exc
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
+            raise ExodiaAdminError(
+                "Exodia non raggiungibile: avvia il servizio o controlla i log.", code="unreachable"
+            ) from exc
 
         try:
             if len(raw) > MAX_RESPONSE_BYTES:
                 raise ValueError("response too large")
             payload = json.loads(raw.decode("utf-8"))
         except ValueError as exc:  # includes UnicodeDecodeError and JSONDecodeError
-            raise ExodiaAdminError("Risposta non valida da Exodia.") from exc
+            raise ExodiaAdminError("Risposta non valida da Exodia.", code="invalid_answer") from exc
         if not isinstance(payload, dict):
-            raise ExodiaAdminError("Risposta non valida da Exodia.")
+            raise ExodiaAdminError("Risposta non valida da Exodia.", code="invalid_answer")
         return payload
 
     def _get_list(self, service: ServiceDefinition, path: str, key: str) -> dict[str, Any]:
@@ -134,3 +142,12 @@ class ExodiaAdminClient:
         if action not in ACTIONS:
             raise ExodiaAdminError("Azione Exodia non prevista.", status_code=400)
         return self._request(service, f"/admin/{action}", method="POST")
+
+    def request_shutdown(self, service: ServiceDefinition) -> str | None:
+        """Ask Exodia to end by itself. None when it accepted, otherwise the reason it did not."""
+        try:
+            self._request(service, "/admin/shutdown", method="POST")
+        except ExodiaAdminError as exc:
+            # Accepted, but the answer was cut or unreadable: the caller waits for the process anyway.
+            return None if exc.code == "invalid_answer" else exc.code
+        return None

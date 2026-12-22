@@ -1580,6 +1580,10 @@ tbody td {
   background: rgba(18, 48, 38, 0.97);
 }
 
+.global-notice.global-notice-warn {
+  border-color: rgba(255, 181, 71, 0.7);
+}
+
 .global-notice-text {
   line-height: 1.4;
   white-space: pre-line;
@@ -1677,6 +1681,40 @@ tbody td {
 
 .exodia-summary.exodia-summary-error {
   color: #ffc2cf;
+}
+
+.exodia-help {
+  margin: 10px 0;
+  font-size: 0.85rem;
+}
+
+/* Switching off is not one more action on the running agent: keep it apart from Pausa. */
+.exodia-power {
+  display: inline-flex;
+  gap: 8px;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+}
+
+/* Solid red: magenta (.btn-danger in the theme) already means "real mode" in this panel. */
+.exodia-power #exodiaStopBtn {
+  border-color: #ff5c7a;
+  background: #a3213c;
+  color: #fff;
+}
+
+.exodia-power #exodiaStopBtn:hover:not(:disabled) {
+  background: #c22b4a;
+  box-shadow: 0 0 16px rgba(255, 92, 122, 0.4);
+}
+
+/* Only the possible one of the two stands out. */
+.exodia-power button:disabled,
+.exodia-power #exodiaStopBtn:disabled {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
 }
 
 .exodia-mode {
@@ -1859,6 +1897,13 @@ tbody td {
 }
 
 @media (max-width: 560px) {
+  .exodia-power {
+    width: 100%;
+    padding: 10px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+
   .exodia-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
