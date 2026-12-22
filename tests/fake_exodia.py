@@ -76,7 +76,7 @@ class FakeExodia:
         self.dry_run = dry_run
         self.cycle_seconds = cycle_seconds
         self.emit = emit or (lambda _event, **_fields: None)
-        self.state = "idle"
+        self.stopping = self.running = self.paused = False
         self.started_at = _ago(300 if scenario == "normal" else 1)
         self.items = sample_items() if scenario == "normal" else []
         self.runs = sample_runs() if scenario == "normal" else []
@@ -106,8 +106,18 @@ class FakeExodia:
 
     # --- payloads -----------------------------------------------------------------------------
 
+    @property
+    def state(self) -> str:
+        """As in Exodia a running cycle hides the pause, which only ``paused`` shows until the cycle ends."""
+        if self.stopping:
+            return "stopping"
+        if self.running:
+            return "running"
+        return "paused" if self.paused else "idle"
+
     def health(self) -> dict:
-        return {"status": "ok", "server": "exodia", "version": "0.2.0", "state": self.state, "dryRun": self.dry_run}
+        return {"status": "ok", "server": "exodia", "version": "0.2.0", "state": self.state, "paused": self.paused,
+                "dryRun": self.dry_run}
 
     def status(self) -> dict:
         def count(*names):
@@ -116,11 +126,12 @@ class FakeExodia:
         last = self.runs[0] if self.runs else None
         full = bool(self.items)
         return {
-            "state": self.state, "dryRun": self.dry_run, "trustLevel": "simulate" if self.dry_run else "execute",
+            "state": self.state, "paused": self.paused, "dryRun": self.dry_run,
+            "trustLevel": "simulate" if self.dry_run else "execute",
             "runtime": {"provider": "claude-code", "model": "sonnet"}, "startedAt": self.started_at,
             "lastCycle": {**{key: last[key] for key in ("id", "startedAt", "endedAt", "status", "error")},
                           "followUps": 1, "intake": last["ticketCount"]} if last else None,
-            "nextCycleAt": None if self.state == "paused" else _ago(-11),
+            "nextCycleAt": None if self.state != "idle" else _ago(-11),
             "queue": {"openPullRequests": count("pr_opened", "needs_human"), "actionable": 0,
                       "waitingReview": count("pr_opened"), "needsHuman": count("needs_human")},
             "approvals": {"pending": count("awaiting_input")},
@@ -176,21 +187,19 @@ class FakeExodia:
 
     def _shut_down(self):
         with self._lock:  # every state is fine, asking again too
-            self.state = "stopping"
+            self.stopping = True
             self.shutdown_requested.set()
         return 202, {"ok": True, "state": "stopping"}
 
     def _act(self, action: str):
         with self._lock:
-            if self.state == "stopping":
-                return 409, {"error": {"code": "conflict", "message": "Exodia is stopping"}}
+            if self.stopping or (action == "cycle" and self.state != "idle"):
+                return 409, {"error": {"code": "conflict", "message": f"Not possible while Exodia is {self.state}"}}
             if action == "cycle":
-                if self.state != "idle":
-                    return 409, {"error": {"code": "conflict", "message": ""}}
-                self.state = "running"
+                self.running = True
                 threading.Thread(target=self._cycle, daemon=True).start()
-            else:
-                self.state = "paused" if action == "pause" else "idle"
+            elif self.paused != (action == "pause"):
+                self.paused = action == "pause"
                 self.emit(f"exodia.{action}d")
             return 202, {"ok": True, "state": self.state}
 
@@ -203,8 +212,7 @@ class FakeExodia:
         status = "interrupted" if self.shutdown_requested.wait(self.cycle_seconds) else "completed"
         with self._lock:
             run.update(endedAt=_ago(0), status=status)
-            if self.state == "running":
-                self.state = "idle"
+            self.running = False
         self.emit("exodia.cycle.completed", runId=run["id"], status=status, costUsd=0,
                   durationMs=round((time.monotonic() - started) * 1000))
 
@@ -235,13 +243,15 @@ def main(argv: list[str]) -> int:
     while os.environ.get("FAKE_EXODIA_HANG") == "1":
         time.sleep(1)  # accepted, but never ends: only a forced kill helps
     reason = "dashboard" if fake.shutdown_requested.is_set() else "signal"
-    fake.state = "stopping"
+    fake.stopping = True
     fake.shutdown_requested.set()  # ends a running cycle
     time.sleep(float(os.environ.get("FAKE_EXODIA_SHUTDOWN_SECONDS", "0")))  # still answering
     fake.close()  # the port closes first and the process ends a little later
     time.sleep(float(os.environ.get("FAKE_EXODIA_DRAIN_SECONDS", "0")))
-    _print_event("exodia.stopped", reasonCode=reason)
-    return 0
+    # Like Exodia, whose exit code is 1 when the running cycle did not end within its own limit.
+    exit_code = int(os.environ.get("FAKE_EXODIA_EXIT_CODE", "0"))
+    _print_event("exodia.stopped", reasonCode=reason, status="forced" if exit_code else "clean")
+    return exit_code
 
 
 if __name__ == "__main__":

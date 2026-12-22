@@ -52,6 +52,9 @@ const EXODIA_FORCED_REASONS = {
   timeout: "non si è chiusa entro il tempo previsto"
 };
 
+// How long a confirmation waits for a fresh answer from Exodia before it is shown.
+const EXODIA_ASK_TIMEOUT_MS = 2000;
+
 const EXODIA_PHASES = {
   triage: "triage",
   analysis: "analisi",
@@ -73,7 +76,7 @@ function getExodiaState(serviceId) {
   if (!exodiaByService.has(serviceId)) {
     exodiaByService.set(serviceId, {
       status: null, items: [], runs: [], error: "", itemsError: "", runsError: "",
-      loaded: false, stopped: false, busy: false, request: 0
+      loaded: false, stopped: false, busy: false, asking: false, request: 0
     });
   }
   return exodiaByService.get(serviceId);
@@ -96,15 +99,16 @@ function exodiaCost(value) {
 }
 
 function exodiaDuration(startedAt, endedAt) {
-  const seconds = (Date.parse(endedAt) - Date.parse(startedAt)) / 1000;
-  if (!Number.isFinite(seconds) || seconds < 0) {
+  const milliseconds = Date.parse(endedAt) - Date.parse(startedAt);
+  if (!Number.isFinite(milliseconds) || milliseconds < 0) {
     return "n/d";
   }
+  const seconds = Math.round(milliseconds / 1000); // rounded first: 119.6 s are 2 min, not "1 min 60 s"
   if (seconds < 60) {
-    return `${Math.round(seconds)} s`;
+    return `${seconds} s`;
   }
   const minutes = Math.floor(seconds / 60);
-  return minutes < 60 ? `${minutes} min ${Math.round(seconds % 60)} s` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  return minutes < 60 ? `${minutes} min ${seconds % 60} s` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
 function exodiaSafeUrl(value) {
@@ -138,6 +142,19 @@ function exodiaStatusChip(value) {
   return known ? exodiaChip(known[0], known[1]) : exodiaChip(value || "n/d");
 }
 
+// `source` is /health or /admin/status. A running cycle hides the pause in `state`; `paused` does not.
+function exodiaPaused(source) {
+  return source?.paused === true || source?.state === "paused";
+}
+
+function exodiaStateChips(source) {
+  const known = exodiaLabel(EXODIA_STATES, source.state);
+  return [
+    exodiaChip(known ? known[0] : source.state || "stato n/d", known ? known[1] : "neutral"),
+    source.state === "running" && exodiaPaused(source) ? exodiaChip("In pausa dopo questo ciclo", "warn") : null
+  ].filter(Boolean);
+}
+
 // "on", or a key of EXODIA_POWER.
 function exodiaPower(serviceId) {
   const runtime = getRuntimeStatus(serviceId);
@@ -168,11 +185,7 @@ function exodiaCardLine(serviceId) {
   const line = document.createElement("div");
   line.className = "exodia-card-line";
   const mode = exodiaMode(health.dryRun);
-  const state = exodiaLabel(EXODIA_STATES, health.state);
-  line.append(
-    exodiaChip(mode.label, mode.tone),
-    exodiaChip(state ? state[0] : health.state || "stato n/d", state ? state[1] : "neutral")
-  );
+  line.append(exodiaChip(mode.label, mode.tone), ...exodiaStateChips(health));
   return line;
 }
 
@@ -240,8 +253,11 @@ async function runExodiaAction(serviceId, action) {
   setExodiaFlash("");
   renderExodiaForAdvanced(serviceId);
   try {
-    await apiJson(`/api/services/${encodeURIComponent(serviceId)}/exodia-admin/${action}`, { method: "POST" });
-    const done = { pause: "Exodia in pausa: nessun nuovo ciclo parte.", resume: "Exodia ripresa.", cycle: "Ciclo di Exodia avviato." };
+    const answer = await apiJson(`/api/services/${encodeURIComponent(serviceId)}/exodia-admin/${action}`, { method: "POST" });
+    const paused = answer?.state === "running"
+      ? "Pausa registrata: il ciclo in corso finisce, poi non ne parte un altro."
+      : "Exodia in pausa: nessun nuovo ciclo parte.";
+    const done = { pause: paused, resume: "Exodia ripresa.", cycle: "Ciclo di Exodia avviato." };
     showNotice(done[action], { kind: "success", timeoutMs: 4000 });
   } catch (error) {
     if (advancedServiceId === serviceId) {
@@ -330,7 +346,7 @@ function exodiaTiles(status) {
     exodiaTile(
       "Prossimo ciclo",
       status.nextCycleAt ? formatTimestamp(status.nextCycleAt) : "non pianificato",
-      status.state === "paused" ? "riprendi per ripianificare" : ""
+      exodiaPaused(status) ? "riprendi per ripianificare" : ""
     )
   ];
 }
@@ -480,7 +496,6 @@ function renderExodiaForAdvanced(serviceId) {
   } else if (!status) {
     summary.textContent = `Stato non disponibile. ${state.error}`;
   } else {
-    const known = exodiaLabel(EXODIA_STATES, status.state);
     const runtime = [status.runtime?.provider, status.runtime?.model].filter(Boolean).join(" · ") || "n/d";
     const details = document.createElement("span");
     details.textContent = [
@@ -488,13 +503,16 @@ function renderExodiaForAdvanced(serviceId) {
       status.trustLevel ? `livello di fiducia ${status.trustLevel}` : "",
       `attivo dal ${formatTimestamp(status.startedAt)}`
     ].filter(Boolean).join(" | ");
-    summary.append(exodiaChip(known ? known[0] : status.state || "stato n/d", known ? known[1] : "neutral"), details);
+    summary.append(...exodiaStateChips(status), details);
   }
   summary.classList.toggle("exodia-summary-error", Boolean(state.error) && power === "on");
 
   const can = name => !state.busy && power === "on" && Boolean(status) && name.includes(status.state);
-  exodiaElement("exodiaPauseBtn").disabled = !can(["idle", "running"]);
-  exodiaElement("exodiaResumeBtn").disabled = !can(["paused"]);
+  const paused = exodiaPaused(status);
+  // An Exodia without `paused` cannot tell during a cycle: resuming is harmless, so it stays possible.
+  const maybePaused = paused || (status?.state === "running" && status.paused === undefined);
+  exodiaElement("exodiaPauseBtn").disabled = paused || !can(["idle", "running"]);
+  exodiaElement("exodiaResumeBtn").disabled = !maybePaused || !can(["paused", "running"]);
   exodiaElement("exodiaCycleBtn").disabled = !can(["idle"]);
   // Switching off does not depend on what Exodia answers: it must work when it does not answer at all.
   exodiaElement("exodiaStopBtn").disabled = !controllable || power !== "on";
@@ -510,32 +528,74 @@ function renderExodiaForAdvanced(serviceId) {
     exodiaEmptyText(state, power, state.runsError, "Nessun ciclo eseguito."));
 }
 
+// A confirmation must not repeat the last refresh, which is seconds old (or older, with the panel closed).
+async function askExodiaNow(serviceId) {
+  await refreshServiceStatus(serviceId);
+  if (exodiaPower(serviceId) !== "on") {
+    return;
+  }
+  const state = getExodiaState(serviceId);
+  const request = ++state.request; // answers still on their way are older than this one
+  let answer = { status: null, error: "Exodia non risponde." };
+  try {
+    const status = await apiJson(`/api/services/${encodeURIComponent(serviceId)}/exodia-admin/status`, {
+      signal: AbortSignal.timeout(EXODIA_ASK_TIMEOUT_MS)
+    });
+    answer = { status, error: "" };
+  } catch (error) {
+    if (error.name !== "TimeoutError") {
+      answer.error = error.message;
+    }
+  }
+  if (request === state.request) {
+    Object.assign(state, answer, { stopped: false });
+  }
+}
+
 // What switching Exodia off would touch, or "" when nothing is at stake (or it is already off).
 function exodiaInterruptionRisk(serviceId) {
-  if (exodiaPower(serviceId) === "off") {
+  const power = exodiaPower(serviceId);
+  if (power === "off") {
     return "";
   }
-  const health = getRuntimeStatus(serviceId).health_details;
   const admin = getExodiaState(serviceId);
-  const running = health?.state === "running" || admin.status?.state === "running";
+  const known = (power === "on" && admin.status) || getRuntimeStatus(serviceId).health_details;
+  const paused = exodiaPaused(known);
+  const forced = Boolean(admin.error) && !admin.stopped;
   const risks = [];
-  if (running) {
-    risks.push("Exodia sta eseguendo un ciclo: verrà interrotto e il ticket in corso ripreso alla prossima accensione.");
+  if (known?.state === "running") {
+    let next = forced ? "" : " Il ticket in corso viene ripreso alla prossima accensione.";
+    if (paused) {
+      next = " Exodia resta in pausa anche dopo la riaccensione: il ticket in corso riparte quando premi Riprendi.";
+    }
+    risks.push(`Exodia sta eseguendo un ciclo: verrà interrotto.${next}`);
   }
-  if (!health) {
+  if (!known) {
     risks.push("Exodia non risponde: stato e modalità non sono noti.");
-  } else if (health.dryRun !== true) {
+  } else if (known.dryRun !== true) {
     risks.push("Exodia lavora in modalità reale: un push o una pull request già iniziati vengono completati prima dello spegnimento.");
   }
-  if (risks.length && admin.error && !admin.stopped) {
-    risks.push("La dashboard non riesce a parlarle, quindi la chiusura sarà probabilmente forzata: il lavoro a metà viene recuperato alla prossima accensione.");
+  if (risks.length && forced) {
+    // After a forced end Exodia waits for the interval on purpose: a crash must not repeat itself at once.
+    risks.push("La dashboard non riesce a parlarle, quindi la chiusura sarà probabilmente forzata: il lavoro a metà viene ripulito alla prossima accensione" +
+      (paused ? "." : " e il ticket riparte al più tardi con il primo ciclo pianificato."));
   }
   return risks.join("\n\n");
 }
 
-function confirmExodiaInterruption(serviceId, action) {
+async function confirmExodiaInterruption(serviceId, action) {
   if ((action !== "stop" && action !== "restart") || !supportsExodiaAdmin(serviceId)) {
     return true;
+  }
+  const state = getExodiaState(serviceId);
+  if (state.asking) {
+    return false; // pressed twice: the first question is about to appear
+  }
+  state.asking = true;
+  try {
+    await askExodiaNow(serviceId);
+  } finally {
+    state.asking = false;
   }
   const risk = exodiaInterruptionRisk(serviceId);
   if (!risk) {
@@ -547,9 +607,10 @@ function confirmExodiaInterruption(serviceId, action) {
   return window.confirm(`${risk}\n\n${question}`);
 }
 
-function exodiaKillAllWarning() {
-  const risks = services.filter(service => supportsExodiaAdmin(service)).map(service => exodiaInterruptionRisk(service.id));
-  const text = risks.filter(Boolean).join("\n\n");
+async function exodiaKillAllWarning() {
+  const ids = services.filter(service => supportsExodiaAdmin(service)).map(service => service.id);
+  await Promise.all(ids.map(askExodiaNow));
+  const text = ids.map(exodiaInterruptionRisk).filter(Boolean).join("\n\n");
   return text ? `\n\n${text}\n\n` : "";
 }
 
@@ -565,9 +626,11 @@ function exodiaControlNotice(action, payload) {
   if (action === "start" || stop?.graceful !== false) {
     return { message: `${done}.`, options: { kind: "success", timeoutMs: 4000 } };
   }
-  const reason = exodiaLabel(EXODIA_FORCED_REASONS, stop.graceful_reason) || "non si è chiusa da sola";
+  const how = stop.graceful_reason === "incomplete"
+    ? "ha lasciato del lavoro incompiuto: il ciclo in corso non si è interrotto in tempo"
+    : `con una chiusura forzata: ${exodiaLabel(EXODIA_FORCED_REASONS, stop.graceful_reason) || "non si è chiusa da sola"}`;
   return {
-    message: `${done}, ma con una chiusura forzata: ${reason}.\nSe c'era un ticket in corso, Exodia lo recupera alla prossima accensione.`,
+    message: `${done}, ma ${how}.\nSe c'era un ticket in corso, Exodia ripulisce il lavoro a metà quando si riaccende e lo riprende al più tardi con il primo ciclo pianificato.`,
     options: { kind: "warn" }
   };
 }

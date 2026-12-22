@@ -144,6 +144,27 @@ def test_api_proxies_reads_and_actions(fake, api):
     assert api.post(f"{URL}/resume").json()["state"] == "idle"
     fake.cycle_seconds = 30
     assert api.post(f"{URL}/cycle").json()["state"] == "running"
+    # The pause is accepted during the cycle, which keeps running: only `paused` says so.
+    assert api.post(f"{URL}/pause").json()["state"] == "running"
+    assert api.get(f"{URL}/status").json()["paused"] is True
+    assert api.post(f"{URL}/resume").status_code == 202 and api.get(f"{URL}/status").json()["paused"] is False
+
+
+@pytest.mark.parametrize("change", [{"running": True}, {"paused": True}, {"stopping": True}])
+def test_a_conflict_is_explained_in_italian(fake, change):
+    vars(fake).update(change)
+    with pytest.raises(ExodiaAdminError) as info:
+        ExodiaAdminClient(key=KEY).run_action(_service(fake.port), "cycle")
+    assert info.value.status_code == 409
+    assert info.value.message == ("Operazione non possibile adesso: Exodia sta eseguendo un ciclo, è in pausa "
+                                  "oppure si sta spegnendo.")
+
+
+def test_other_errors_keep_the_detail_of_exodia_after_an_italian_text(fake):
+    fake.override["/admin/status"] = (500, {"error": {"code": "internal_error", "message": "Internal error"}})
+    with pytest.raises(ExodiaAdminError) as info:
+        ExodiaAdminClient(key=KEY).get_status(_service(fake.port))
+    assert info.value.message == "Exodia ha risposto HTTP 500: Internal error"
 
 
 def test_api_actions_need_the_session_token_and_a_known_name(fake, api):
@@ -268,20 +289,50 @@ def test_real_process_gets_the_config_path_and_the_admin_key(tmp_path):
     assert stopped["ok"] and not (tmp_path / "exodia.pid").exists()
 
 
+def _plain_process(tmp_path, *, shutdown_timeout_sec, **env) -> ServiceDefinition:
+    """A service without an orderly shutdown."""
+    port = _free_port()
+    service = _process_service(tmp_path, port, shutdown_timeout_sec=shutdown_timeout_sec,
+                               env={"FAKE_EXODIA_PORT": str(port), **env})
+    service.capabilities = ["logs"]
+    return service
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="taskkill /F leaves no time to finish")
-def test_stop_waits_for_a_service_that_closes_its_port_first(tmp_path):
-    manager, port = ServiceProcessManager(), _free_port()
-    env = {"EXODIA_CONFIG": "a.json"}
-    service = _process_service(tmp_path, port, shutdown_timeout_sec=1,
-                               env={"FAKE_EXODIA_PORT": str(port), "FAKE_EXODIA_DRAIN_SECONDS": "2.5"})
-    manager.start(service, env_overrides=env)
-    # Still finishing after the timeout: a restart must not start a second Exodia next to it.
-    restarted = manager.restart(service, env_overrides=env)
-    assert restarted["ok"] is False and restarted["result"] == "still_running" and restarted["start"] is None
-    assert manager.status(service)["running"] is True
-    service.control.shutdown_timeout_sec = 10
+def test_a_service_that_closes_its_port_first_gets_the_time_to_finish(tmp_path):
+    manager = ServiceProcessManager()
+    service = _plain_process(tmp_path, shutdown_timeout_sec=10, FAKE_EXODIA_DRAIN_SECONDS="1")
+    manager.start(service, env_overrides={"EXODIA_CONFIG": "a.json"})
     assert manager.stop(service)["result"] == "stopped"
-    assert "exodia.stopped" in (tmp_path / "out.log").read_text(encoding="utf-8")
+    assert "exodia.stopped" in _log(service) and not service.control.pid_file.exists()
+
+
+def test_restart_replaces_a_service_that_is_too_slow_to_end(tmp_path):
+    manager, env = ServiceProcessManager(), {"EXODIA_CONFIG": "a.json"}
+    service = _plain_process(tmp_path, shutdown_timeout_sec=1, FAKE_EXODIA_DRAIN_SECONDS="60")
+    old = manager.start(service, env_overrides=env)["status"]["pid"]
+    try:
+        # Like a server that waits for its open connections: the port is closed, the process stays.
+        restarted = manager.restart(service, env_overrides=env)
+        assert restarted["ok"] and restarted["stop"]["killed_any"] is True
+        assert restarted["status"]["pid"] != old and not manager._is_pid_running(old)  # never two of them
+    finally:
+        stopped = manager.stop(service)
+    assert stopped["result"] == "stopped" and manager.status(service)["running"] is False
+
+
+def test_restart_does_not_start_next_to_a_process_that_cannot_be_ended(tmp_path, monkeypatch):
+    manager, env = ServiceProcessManager(), {"EXODIA_CONFIG": "a.json"}
+    service = _plain_process(tmp_path, shutdown_timeout_sec=1)
+    manager.start(service, env_overrides=env)
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(manager, "_kill", lambda *_args, **_kwargs: False)
+            restarted = manager.restart(service, env_overrides=env)
+        assert restarted["ok"] is False and restarted["result"] == "still_running" and restarted["start"] is None
+        assert manager.status(service)["running"] is True and service.control.pid_file.exists()
+    finally:
+        assert manager.stop(service)["result"] == "stopped"
 
 
 def test_start_command_placeholder_without_a_value_is_a_clear_error(tmp_path):
@@ -360,6 +411,32 @@ def test_stop_asks_exodia_to_end_by_itself_even_during_a_cycle(running, monkeypa
     assert (again["ok"], again["result"], again["graceful"]) == (True, "already_stopped", None)
 
 
+def test_a_shutdown_exodia_gave_up_on_is_not_graceful(running):
+    start, manager, _client = running
+    # Exodia ends by itself within its own limit, but leaves the cycle to recover: exit code 1.
+    service = start(FAKE_EXODIA_EXIT_CODE="1", FAKE_EXODIA_DRAIN_SECONDS="0.5")
+    stopped = manager.stop(service)
+    assert (stopped["ok"], stopped["graceful"], stopped["graceful_reason"]) == (True, False, "incomplete")
+    assert stopped["killed_any"] is False and '"status": "forced"' in _log(service)
+
+
+def test_the_exit_code_survives_the_status_poller(running):
+    start, manager, _client = running
+    service, done = start(FAKE_EXODIA_EXIT_CODE="1", FAKE_EXODIA_DRAIN_SECONDS="0.5"), threading.Event()
+
+    def poll():
+        while not done.is_set():
+            manager.status(service)  # reaps the process on POSIX
+
+    poller = threading.Thread(target=poll)
+    poller.start()
+    try:
+        assert manager.stop(service)["graceful_reason"] == "incomplete"
+    finally:
+        done.set()
+        poller.join()
+
+
 def test_restart_ends_the_old_process_in_order_and_starts_a_new_one(running):
     start, manager, client = running
     service = start()
@@ -406,7 +483,7 @@ def test_exodia_slower_than_the_timeout_is_killed(running, monkeypatch):
     pid = manager.status(service)["pid"]
     stopped = manager.stop(service)
     assert (stopped["ok"], stopped["graceful"], stopped["graceful_reason"]) == (True, False, "timeout")
-    assert stopped["killed_any"] is True and not manager._is_alive(pid)
+    assert stopped["killed_any"] is True and not manager._is_pid_running(pid)
 
 
 def test_unreadable_answer_still_waits_for_the_process(fake):
@@ -425,7 +502,7 @@ def test_unreadable_answer_still_waits_for_the_process(fake):
 
 def test_stop_pressed_twice_and_a_start_in_the_middle(running):
     start, manager, client = running
-    service = start(FAKE_EXODIA_SHUTDOWN_SECONDS="1.5")
+    service = start(FAKE_EXODIA_SHUTDOWN_SECONDS="3")
     results = []
     presses = [threading.Thread(target=lambda: results.append(manager.stop(service))) for _ in range(2)]
     presses[0].start()
@@ -448,9 +525,11 @@ def _bystander():
     return subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
 
 
-def test_a_wrong_pid_file_never_kills_another_program(running):
+@pytest.mark.parametrize("capabilities", [["exodia_admin"], ["logs"]])
+def test_a_wrong_pid_file_never_kills_another_program(running, capabilities):
     start, manager, client = running
     service, other = start(), _bystander()
+    service.capabilities, orderly = capabilities, capabilities == ["exodia_admin"]
     try:
         pid_file = service.control.pid_file
         pid_file.write_text(str(other.pid), encoding="utf-8")
@@ -459,7 +538,7 @@ def test_a_wrong_pid_file_never_kills_another_program(running):
         client.key = "rejected"  # the forced path, the one that kills
         assert manager.status(service)["pid"] != other.pid
         stopped = manager.stop(service)
-        assert stopped["ok"] and stopped["graceful"] is False
+        assert stopped["ok"] and stopped.get("graceful") is (False if orderly else None)
         assert other.poll() is None and not pid_file.exists()
 
         # Same after a reboot: Exodia is off although the number in its pid file is alive.
@@ -467,7 +546,8 @@ def test_a_wrong_pid_file_never_kills_another_program(running):
         os.utime(pid_file, (long_ago, long_ago))
         status = manager.status(service)
         assert (status["running"], status["pid"]) == (False, None)
-        assert manager.stop(service)["result"] == "already_stopped" and other.poll() is None
+        assert manager.stop(service)["result"] == ("already_stopped" if orderly else "stopped")
+        assert other.poll() is None
     finally:
         other.kill()
         other.wait()
@@ -494,6 +574,25 @@ def _is_zombie(pid):
         return ") Z " in Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
     except OSError:
         return False
+
+
+def test_a_clock_change_does_not_disown_a_process_started_here(running):
+    start, manager, _client = running
+    service = start()
+    os.utime(service.control.pid_file, (time.time() - 3600,) * 2)
+    pid = manager.status(service)["pid"]
+    assert manager._is_own_process(service, pid) and not ServiceProcessManager()._is_own_process(service, pid)
+
+
+def test_windows_liveness_never_sends_a_signal(monkeypatch):
+    # os.kill(pid, 0) is CTRL_C_EVENT there.
+    monkeypatch.setattr(process_identity, "windows_is_alive", lambda pid: pid == 42)
+    manager = ServiceProcessManager()
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "kill", lambda *_args: pytest.fail("signal sent"))
+        patch.setattr(os, "name", "nt")
+        alive = manager._is_pid_running(42), manager._is_pid_running(43)
+    assert alive == (True, False)
 
 
 def test_windows_process_checks_use_the_documented_calls(monkeypatch):
@@ -549,7 +648,7 @@ def _plain_service(tmp_path) -> ServiceDefinition:
 
 def test_kill_all_switches_exodia_off_first_and_other_controls_stay_free(running, tmp_path, monkeypatch):
     start, manager, _client = running
-    service, other = start(FAKE_EXODIA_SHUTDOWN_SECONDS="1.5"), _plain_service(tmp_path)
+    service, other = start(FAKE_EXODIA_SHUTDOWN_SECONDS="3"), _plain_service(tmp_path)
     services = {item.service_id: item for item in (other, service)}
     monkeypatch.setattr(main, "process_manager", manager)
     monkeypatch.setattr(main.registry, "list_services", lambda: list(services.values()))
@@ -564,7 +663,7 @@ def test_kill_all_switches_exodia_off_first_and_other_controls_stay_free(running
     assert api.get("/health").status_code == 200
     assert api.post("/api/services/other/stop").json()["ok"] is True
     assert api.post("/api/services/exodia/start").status_code == 400
-    assert time.monotonic() - before < 1.4 and call.is_alive()
+    assert time.monotonic() - before < 2.5 and call.is_alive()
     call.join(15)
     assert [(item["service_id"], item["ok"], item.get("graceful")) for item in answers[0]["stopped"]] == [
         ("exodia", True, True), ("other", True, None)]

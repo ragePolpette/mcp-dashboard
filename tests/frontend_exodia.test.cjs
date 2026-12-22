@@ -30,7 +30,7 @@ class Element {
 }
 
 const STATUS = {
-  state: 'idle', dryRun: true, trustLevel: 'simulate', runtime: {provider: 'claude-code', model: 'sonnet'},
+  state: 'idle', paused: false, dryRun: true, trustLevel: 'simulate', runtime: {provider: 'claude-code', model: 'sonnet'},
   startedAt: '2026-12-22T08:00:00Z', nextCycleAt: '2026-12-22T10:15:00Z',
   lastCycle: {id: 'c1', startedAt: '2026-12-22T10:00:00Z', endedAt: '2026-12-22T10:05:30Z', status: 'completed', error: null, followUps: 1, intake: 0},
   queue: {openPullRequests: 2, actionable: 1, waitingReview: 1, needsHuman: 0}, approvals: {pending: 0},
@@ -46,14 +46,14 @@ const RUN = {id: 'c1', kind: 'cycle', startedAt: '2026-12-22T10:00:00Z', endedAt
 
 // The real function: the panel and the cards must agree on when Exodia is stopping.
 const appSource = fs.readFileSync(path.join(frontendDir, 'app.js'), 'utf8');
-const runtimeStateSource = /function effectiveRuntimeState[\s\S]*?\n}\n/.exec(appSource)[0];
+const runtimeStateSource = /function effectiveRuntimeState[\s\S]*?\r?\n}\r?\n/.exec(appSource)[0];
 
-function panel({status = STATUS, items = [], runs = [], running = true, stopping = false, controllable = true, ui = {}, health = {state: 'idle', dryRun: true}, confirm = true, fail = {}} = {}) {
+function panel({status = STATUS, items = [], runs = [], running = true, stopping = false, controllable = true, ui = {}, health = {state: 'idle', dryRun: true}, confirm = true, fail = {}, hang = false} = {}) {
   const elements = new Map();
   const calls = [];
   const confirms = [];
   const ctx = {
-    URL, Intl, calls, confirms, notices: [], renders: 0,
+    URL, Intl, AbortSignal: {timeout: ms => ({ms})}, calls, confirms, notices: [], renders: 0,
     advancedServiceId: 'exodia',
     tabExodiaBtn: new Element('button'),
     document: {createElement: tag => new Element(tag), getElementById: id => {
@@ -67,6 +67,7 @@ function panel({status = STATUS, items = [], runs = [], running = true, stopping
     getRuntimeStatus: () => ctx.runtime,
     getServiceState: () => ui,
     services: [{id: 'llm-memory'}, {id: 'exodia'}],
+    status,
     controls: [], controlAction: (id, action) => ctx.controls.push(`${action} ${id}`),
     refreshServiceStatus: async () => {}, setAdvancedTab: () => {}, renderCards: () => { ctx.renders += 1; },
     showNotice: message => ctx.notices.push(message),
@@ -75,8 +76,12 @@ function panel({status = STATUS, items = [], runs = [], running = true, stopping
     apiJson: async (url, options = {}) => {
       calls.push(`${options.method || 'GET'} ${url}`);
       const name = url.split('/').pop().split('?')[0];
+      if (hang) {
+        assert.ok(options.signal?.ms <= 3000, 'a request the user waits for needs a time limit');
+        throw new Error('signal timed out');
+      }
       if (fail[name]) throw new Error(fail[name]);
-      return {status, items: {items}, runs: {runs}}[name] || {ok: true, state: 'paused'};
+      return {status: ctx.status, items: {items}, runs: {runs}}[name] || {ok: true, state: ctx.status.state};
     }
   };
   vm.createContext(ctx);
@@ -137,6 +142,41 @@ test('buttons follow the state', async () => {
     await c.refreshExodiaPanel('exodia');
     assert.deepEqual(['Pause', 'Resume', 'Cycle'].map(name => Number(!c.el(`exodia${name}Btn`).disabled)), [pause, resume, cycle], state);
   }
+});
+
+test('a pause during a cycle is visible and can be undone before the cycle ends', async () => {
+  const pressed = c => ['Pause', 'Resume', 'Cycle'].map(name => Number(!c.el(`exodia${name}Btn`).disabled));
+  const c = panel({status: {...STATUS, state: 'running', nextCycleAt: null}});
+  await c.refreshExodiaPanel('exodia');
+  assert.deepEqual(pressed(c), [1, 0, 0]);
+  c.status = {...c.status, paused: true};
+  await c.runExodiaAction('exodia', 'pause');
+  assert.match(c.notices[0], /Pausa.*ciclo in corso finisce/);
+  assert.match(c.el('exodiaSummary').textContent, /^Ciclo in corso In pausa dopo questo ciclo/);
+  assert.match(c.el('exodiaTiles').textContent, /riprendi per ripianificare/);
+  assert.deepEqual(pressed(c), [0, 1, 0]);
+  c.status = {...c.status, paused: false};
+  await c.runExodiaAction('exodia', 'resume');
+  assert.deepEqual(pressed(c), [1, 0, 0]);
+  assert.equal(c.el('exodiaSummary').textContent.includes('In pausa'), false);
+
+  assert.equal(panel({health: {state: 'running', paused: true, dryRun: true}}).exodiaCardLine('exodia').textContent,
+    'Dry-run Ciclo in corso In pausa dopo questo ciclo');
+  // An Exodia that does not report it: resuming is harmless, so it stays possible.
+  const older = panel({status: {...STATUS, state: 'running', paused: undefined}});
+  await older.refreshExodiaPanel('exodia');
+  assert.deepEqual(pressed(older), [1, 1, 0]);
+  const idle = panel();
+  await idle.refreshExodiaPanel('exodia');
+  await idle.runExodiaAction('exodia', 'pause');
+  assert.equal(idle.notices[0], 'Exodia in pausa: nessun nuovo ciclo parte.');
+});
+
+test('durations carry the rounding into the next unit', () => {
+  const c = panel();
+  const text = seconds => c.exodiaDuration('2026-12-22T10:00:00.000Z', new Date(Date.parse('2026-12-22T10:00:00.000Z') + seconds * 1000).toISOString());
+  assert.deepEqual([0.2, 59.4, 59.7, 119.6, 330, 3599.8, 5400].map(text),
+    ['0 s', '59 s', '1 min 0 s', '2 min 0 s', '5 min 30 s', '1 h 0 min', '1 h 30 min']);
 });
 
 test('empty, stopped and failing Exodia each say what is going on', async () => {
@@ -264,31 +304,60 @@ test('while it stops the panel says so, keeps the data and offers nothing to pre
 
 test('switching off asks first during a cycle, in real mode or when Exodia does not answer', async () => {
   const cases = [
-    [{state: 'running', dryRun: true}, /ciclo: verrà interrotto/],
+    [{state: 'running', dryRun: true}, /ciclo: verrà interrotto.*alla prossima accensione/],
+    [{state: 'running', paused: true, dryRun: true}, /ciclo: verrà interrotto.*resta in pausa.*Riprendi/],
     [{state: 'idle', dryRun: false}, /modalità reale/],
     [{state: 'paused'}, /modalità reale/],
     [null, /non risponde/]
   ];
   for (const [health, text] of cases) {
-    const c = panel({health, confirm: false});
-    assert.equal(c.confirmExodiaInterruption('exodia', 'stop'), false);
+    const c = panel({health, status: health, fail: health ? {} : {status: 'non raggiungibile'}, confirm: false});
+    assert.equal(await c.confirmExodiaInterruption('exodia', 'stop'), false);
     assert.match(c.confirms[0], text);
     assert.match(c.confirms[0], /usa Pausa[\s\S]*Spegnere Exodia\?$/);
-    assert.equal(c.confirmExodiaInterruption('exodia', 'restart'), false);
+    assert.equal(await c.confirmExodiaInterruption('exodia', 'restart'), false);
     assert.match(c.confirms[1], /Riavviare Exodia\?$/);
-    assert.equal(c.confirmExodiaInterruption('exodia', 'start'), true);
-    assert.equal(c.confirmExodiaInterruption('llm-memory', 'stop'), true);
-    assert.match(c.exodiaKillAllWarning(), text);
+    assert.equal(await c.confirmExodiaInterruption('exodia', 'start'), true);
+    assert.equal(await c.confirmExodiaInterruption('llm-memory', 'stop'), true);
+    assert.match(await c.exodiaKillAllWarning(), text);
   }
   const quiet = panel({confirm: false});
-  assert.equal(quiet.confirmExodiaInterruption('exodia', 'stop'), true);
-  assert.equal(quiet.exodiaKillAllWarning(), '');
-  assert.equal(panel({running: false, confirm: false}).confirmExodiaInterruption('exodia', 'stop'), true);
+  assert.equal(await quiet.confirmExodiaInterruption('exodia', 'stop'), true);
+  assert.equal(await quiet.exodiaKillAllWarning(), '');
+  const off = panel({running: false, confirm: false});
+  assert.equal(await off.confirmExodiaInterruption('exodia', 'stop'), true);
+  assert.deepEqual(off.calls, []);
 
+  // A forced end is not an orderly one: the ticket waits for the next planned cycle.
   const denied = panel({health: {state: 'running', dryRun: true}, fail: {status: 'chiave'}, confirm: false});
-  await denied.refreshExodiaPanel('exodia');
-  denied.confirmExodiaInterruption('exodia', 'stop');
-  assert.match(denied.confirms[0], /probabilmente forzata/);
+  await denied.confirmExodiaInterruption('exodia', 'stop');
+  assert.match(denied.confirms[0], /probabilmente forzata.*primo ciclo pianificato/);
+  assert.equal(/viene ripreso alla prossima/.test(denied.confirms[0]), false);
+});
+
+test('the confirmation asks Exodia now instead of using the last refresh', async () => {
+  // The cycle was running at the last refresh and has ended since; the panel may not even be open.
+  const ended = panel({status: {...STATUS, state: 'running'}, health: {state: 'running', dryRun: true}, confirm: false});
+  await ended.refreshExodiaPanel('exodia');
+  ended.status = STATUS;
+  assert.equal(await ended.confirmExodiaInterruption('exodia', 'stop'), true);
+  assert.deepEqual(ended.confirms, []);
+
+  const begun = panel({confirm: false});
+  await begun.refreshExodiaPanel('exodia');
+  begun.status = {...STATUS, state: 'running'};
+  assert.equal(await begun.confirmExodiaInterruption('exodia', 'stop'), false);
+  assert.match(begun.confirms[0], /sta eseguendo un ciclo/);
+
+  // Its own /health still speaks for an Exodia that does not answer the dashboard in time.
+  const hanging = panel({hang: true, health: {state: 'running', dryRun: true}, confirm: false});
+  assert.equal(await hanging.confirmExodiaInterruption('exodia', 'stop'), false);
+  assert.match(hanging.confirms[0], /probabilmente forzata/);
+
+  const twice = panel({status: {...STATUS, state: 'running'}});
+  const presses = [twice.confirmExodiaInterruption('exodia', 'stop'), twice.confirmExodiaInterruption('exodia', 'stop')];
+  assert.deepEqual(await Promise.all(presses), [true, false]);
+  assert.equal(twice.confirms.length, 1);
 });
 
 test('the outcome says whether Exodia closed by itself', () => {
@@ -300,6 +369,7 @@ test('the outcome says whether Exodia closed by itself', () => {
   assert.equal(text('restart', {stop: {graceful: true}}), 'Exodia riavviata.');
   assert.match(text('stop', {graceful: false, graceful_reason: 'key_rejected'}), /chiusura forzata.*non ne accetta la chiave/);
   assert.match(text('restart', {stop: {graceful: false, graceful_reason: 'timeout'}}), /riavviata, ma.*tempo previsto/);
+  assert.match(text('stop', {graceful: false, graceful_reason: 'incomplete'}), /lavoro incompiuto: il ciclo in corso non si è interrotto in tempo/);
   assert.match(text('stop', {graceful: false, graceful_reason: 'toString'}), /non si è chiusa da sola/);
   assert.equal(c.exodiaControlNotice('stop', {graceful: false}).options.kind, 'warn');
   assert.match(c.exodiaControlFailure({result: 'still_running'}), /ancora accesa/);

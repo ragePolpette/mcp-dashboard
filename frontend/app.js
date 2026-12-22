@@ -2874,10 +2874,11 @@ function scheduleAutoRefresh() {
 }
 
 async function killEmAll() {
-  if (!window.confirm(`Questo fermerà tutti gli MCP e la dashboard.${exodiaKillAllWarning()} Continuare?`)) {
+  killAllBtn.disabled = true;
+  if (!window.confirm(`Questo fermerà tutti gli MCP e la dashboard.${await exodiaKillAllWarning()} Continuare?`)) {
+    killAllBtn.disabled = false;
     return;
   }
-  killAllBtn.disabled = true;
   refreshAllBtn.disabled = true;
   stopAdvancedStream();
   showNotice("Arresto di tutti i servizi in corso: può richiedere qualche decina di secondi.", { kind: "info" });
@@ -4194,7 +4195,7 @@ async function controlAction(serviceId, action) {
   const service = services.find(item => item.id === serviceId);
   const serviceName = service?.name || serviceId;
   const actionLabel = controlActionLabel(action);
-  if (!confirmExodiaInterruption(serviceId, action)) {
+  if (!await confirmExodiaInterruption(serviceId, action)) {
     return;
   }
   state.actionBusy = true;

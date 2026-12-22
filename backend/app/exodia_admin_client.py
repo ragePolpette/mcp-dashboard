@@ -102,12 +102,12 @@ class ExodiaAdminClient:
                     "Exodia rifiuta la chiave della dashboard: riavvia il servizio dalla dashboard.", status_code=409,
                     code="key_rejected",
                 ) from exc
-            if exc.code == 409:
+            if exc.code == 409:  # Exodia explains it too, in English
                 raise ExodiaAdminError(
-                    detail or "Operazione non possibile adesso: Exodia sta già eseguendo un ciclo oppure è in pausa.",
+                    "Operazione non possibile adesso: Exodia sta eseguendo un ciclo, è in pausa oppure si sta spegnendo.",
                     status_code=409,
                 ) from exc
-            raise ExodiaAdminError(detail or f"Exodia ha risposto HTTP {exc.code}.") from exc
+            raise ExodiaAdminError(f"Exodia ha risposto HTTP {exc.code}{f': {detail}' if detail else '.'}") from exc
         except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
             raise ExodiaAdminError(
                 "Exodia non raggiungibile: avvia il servizio o controlla i log.", code="unreachable"

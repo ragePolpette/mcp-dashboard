@@ -49,7 +49,8 @@ class ServiceProcessManager:
     """Starts/stops services using explicit per-service config.
 
     ``shutdown_request_for`` returns how to ask a service to end by itself, or None. Services that
-    have it are asked first and killed only as a fallback; the others are stopped as always.
+    have it are asked first and killed only as a fallback; the others get SIGTERM
+    (``taskkill /F`` on Windows) and SIGKILL when they are too slow to end.
     """
 
     def __init__(self, shutdown_request_for: Callable[[ServiceDefinition], ShutdownRequest | None] | None = None) -> None:
@@ -57,6 +58,8 @@ class ServiceProcessManager:
         self._locks: dict[str, threading.Lock] = {}
         self._locks_guard = threading.Lock()
         self._stopping: dict[str, int] = {}
+        # The last process started for each service: the only way to read how it ended.
+        self._started: dict[str, subprocess.Popen] = {}
 
     def _lock_for(self, service_id: str) -> threading.Lock:
         with self._locks_guard:
@@ -86,22 +89,18 @@ class ServiceProcessManager:
                 )
             )
 
-        pid_from_file = self._read_pid(control.pid_file)
-        if self._shutdown_request_for(service) is None:
-            pid_running = self._is_pid_running(pid_from_file) if pid_from_file else False
-        else:
-            pid_running = self._is_own_process(control, pid_from_file)
-            if not pid_running:
-                pid_from_file = None  # ended, or a number that now belongs to another program
+        written_pid = self._read_pid(control.pid_file)
+        # A number that has ended, or now belongs to another program, is not this service.
+        pid_from_file = written_pid if self._is_own_process(service, written_pid) else None
 
         pid_from_port = self._pid_from_port(control.port) if control.port else None
         port_running = self._is_port_open(control.host, control.port) if control.port else False
 
-        running = bool(pid_running or port_running or pid_from_port)
+        running = bool(pid_from_file or port_running or pid_from_port)
         pid = pid_from_port or pid_from_file
         health_state = self._probe_health(control.health_url, env_overrides=env_overrides)
 
-        if control.pid_file and pid_from_file and not pid_running and not pid_from_port:
+        if control.pid_file and written_pid and not pid_from_file and not pid_from_port:
             try:
                 control.pid_file.unlink(missing_ok=True)
             except OSError:
@@ -218,6 +217,7 @@ class ServiceProcessManager:
             if stderr_handle:
                 stderr_handle.close()
 
+        self._started[service.service_id] = proc
         if control.pid_file:
             control.pid_file.write_text(str(proc.pid), encoding="utf-8")
 
@@ -239,23 +239,17 @@ class ServiceProcessManager:
             return self._stop_orderly(service, shutdown_request)
         control = self._require_control(service)
         before = self.status(service)
-        pids = self._collect_candidate_pids(control, before)
-        signalled = [pid for pid in pids if self._terminate_pid(pid)]
-
-        # The pid file stays while the process does: a service may close its port and still be finishing.
-        if self._wait_shutdown(control, signalled) and control.pid_file:
-            try:
-                control.pid_file.unlink(missing_ok=True)
-            except OSError:
-                pass
+        killed_any = self._kill(control, self._own_pids(service), already_asked=False)
         after = self.status(service)
+        # The pid file stays while the process does: a service may close its port and still be finishing.
+        self._forget_pid(control, after)
 
         return {
             "ok": not after["running"],
             "service_id": service.service_id,
             "action": "stop",
             "result": "stopped" if not after["running"] else "still_running",
-            "killed_any": bool(signalled),
+            "killed_any": killed_any,
             "status_before": before,
             "status": after,
         }
@@ -263,8 +257,8 @@ class ServiceProcessManager:
     def _stop_orderly(self, service: ServiceDefinition, shutdown_request: ShutdownRequest) -> dict:
         """Ask the service to end, wait for its process, kill only what is left.
 
-        ``graceful`` is True when it ended by itself, False when it had to be killed
-        (``graceful_reason`` says why), None when it was already off.
+        ``graceful`` is True when it ended by itself with its work in order, False when it had to be
+        killed or gave up on it (``graceful_reason`` says why), None when it was already off.
         """
         control = self._require_control(service)
         before = self.status(service)
@@ -272,20 +266,18 @@ class ServiceProcessManager:
         graceful: bool | None = None
         reason: str | None = None
         if before["running"]:
-            pids = self._own_pids(control)
+            pids = self._own_pids(service)
             reason = shutdown_request(service)
             if reason is None and not self._wait_ended(control, pids, control.shutdown_timeout_sec):
                 reason = "timeout"
-            graceful = reason is None
-            if not graceful:
+            if reason is not None:
                 killed_any = self._kill(control, pids, already_asked=reason == "timeout")
+            elif self._exit_code(service, pids):
+                reason = "incomplete"
+            graceful = reason is None
 
         after = self.status(service)
-        if not after["running"] and control.pid_file:
-            try:
-                control.pid_file.unlink(missing_ok=True)
-            except OSError:
-                pass
+        self._forget_pid(control, after)
         ended = "stopped" if before["running"] else "already_stopped"
         return {
             "ok": not after["running"],
@@ -299,23 +291,39 @@ class ServiceProcessManager:
             "status": after,
         }
 
-    def _own_pids(self, control: ServiceControlDefinition) -> list[int]:
+    @staticmethod
+    def _forget_pid(control: ServiceControlDefinition, status: dict) -> None:
+        if control.pid_file and not status["running"]:
+            try:
+                control.pid_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    def _exit_code(self, service: ServiceDefinition, pids: list[int]) -> int | None:
+        """How the process ended, or None when this dashboard process did not start it."""
+        process = self._started.get(service.service_id)
+        return process.poll() if process is not None and process.pid in pids else None
+
+    def _own_pids(self, service: ServiceDefinition) -> list[int]:
         """The process that owns the port, and the one of the pid file if it really is the service."""
-        pid_from_file = self._read_pid(control.pid_file)
-        pids = {self._pid_from_port(control.port), pid_from_file if self._is_own_process(control, pid_from_file) else None}
+        control = self._require_control(service)
+        written_pid = self._read_pid(control.pid_file)
+        pids = {self._pid_from_port(control.port), written_pid if self._is_own_process(service, written_pid) else None}
         return sorted(pid for pid in pids if pid)
 
-    def _is_own_process(self, control: ServiceControlDefinition, pid: int | None) -> bool:
-        return bool(pid and control.pid_file and self._is_alive(pid)
-                    and process_identity.matches_pid_file(pid, control.pid_file))
-
-    def _is_alive(self, pid: int) -> bool:
-        return process_identity.windows_is_alive(pid) if os.name == "nt" else self._is_pid_running(pid)
+    def _is_own_process(self, service: ServiceDefinition, pid: int | None) -> bool:
+        pid_file = self._require_control(service).pid_file
+        if not pid or not pid_file or not self._is_pid_running(pid):
+            return False
+        process = self._started.get(service.service_id)
+        if process is not None and process.pid == pid and process.poll() is None:
+            return True  # certain, whatever happened to the clock since
+        return process_identity.matches_pid_file(pid, pid_file)
 
     def _wait_ended(self, control: ServiceControlDefinition, pids: list[int], timeout: float) -> bool:
         deadline = time.monotonic() + max(1, timeout)
         while True:
-            if not self._is_port_open(control.host, control.port) and not any(self._is_alive(pid) for pid in pids):
+            if not self._is_port_open(control.host, control.port) and not any(self._is_pid_running(pid) for pid in pids):
                 return True
             if time.monotonic() >= deadline:
                 return False
@@ -328,7 +336,7 @@ class ServiceProcessManager:
             return bool(killed)
         # SIGTERM is a request too: allow the full time, unless that time has already passed.
         if not self._wait_ended(control, pids, FORCED_EXIT_SECONDS if already_asked else control.shutdown_timeout_sec):
-            left = [pid for pid in pids if self._is_alive(pid)]
+            left = [pid for pid in pids if self._is_pid_running(pid)]
             tree = [child for pid in left for child in process_identity.posix_descendants(pid)]
             for target in dict.fromkeys(left + tree):
                 try:
@@ -411,17 +419,6 @@ class ServiceProcessManager:
                 return
             time.sleep(0.25)
 
-    def _wait_shutdown(self, control: ServiceControlDefinition, pids: list[int]) -> bool:
-        """Wait until the port is closed and the stopped processes are gone. False on timeout."""
-        deadline = time.monotonic() + max(1, control.shutdown_timeout_sec)
-        while True:
-            port_open = self._is_port_open(control.host, control.port)
-            if not port_open and not any(self._is_pid_running(pid) for pid in pids):
-                return True
-            if time.monotonic() >= deadline:
-                return False
-            time.sleep(0.2)
-
     def _read_pid(self, pid_file: Path | None) -> int | None:
         if pid_file is None or not pid_file.exists():
             return None
@@ -431,35 +428,21 @@ class ServiceProcessManager:
         except (OSError, ValueError):
             return None
 
-    def _collect_candidate_pids(self, control: ServiceControlDefinition, status: dict) -> list[int]:
-        pids: set[int] = set()
-        pid = status.get("pid")
-        if isinstance(pid, int):
-            pids.add(pid)
-
-        pid_from_file = self._read_pid(control.pid_file)
-        if pid_from_file:
-            pids.add(pid_from_file)
-
-        if control.port:
-            pid_from_port = self._pid_from_port(control.port)
-            if pid_from_port:
-                pids.add(pid_from_port)
-
-        return sorted(pids)
-
     def _is_pid_running(self, pid: int | None) -> bool:
         if not pid:
             return False
-        if os.name != "nt":
-            # kill(pid, 0) also succeeds for a child that has already exited.
-            # Reap our children before reporting their state on POSIX.
-            try:
-                reaped_pid, _ = os.waitpid(pid, os.WNOHANG)
-                if reaped_pid == pid:
-                    return False
-            except (ChildProcessError, OSError):
-                pass
+        if os.name == "nt":
+            return process_identity.windows_is_alive(pid)
+        # kill(pid, 0) also succeeds for a child that has already exited: reap it first. A child that
+        # is still referenced is reaped through its handle, or its exit code would be lost.
+        if any(process.pid == pid and process.poll() is None for process in list(self._started.values())):
+            return True
+        try:
+            reaped_pid, _ = os.waitpid(pid, os.WNOHANG)
+            if reaped_pid == pid:
+                return False
+        except OSError:
+            pass
         try:
             os.kill(pid, 0)
         except ProcessLookupError:
