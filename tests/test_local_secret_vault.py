@@ -149,14 +149,19 @@ def _inject_legacy_entry(vault: LocalSecretVault, ref: str, payload: bytes | Non
         target.write_bytes(payload)
 
 
-def test_legacy_refs_already_in_the_store_stay_usable(tmp_path):
+@pytest.mark.parametrize("name", [
+    "team/bitbucket",
+    pytest.param("team/bitbucket:token", marks=pytest.mark.skipif(
+        os.name == "nt", reason="a colon in a file name is an alternate data stream on NTFS")),
+])
+def test_legacy_refs_already_in_the_store_stay_usable(tmp_path, name):
     from local_secret_vault.crypto import encrypt_secret
 
     vault = _unlocked_vault(tmp_path)
-    legacy_ref = "vault://team/bitbucket:token"
+    legacy_ref = f"vault://{name}"
     _inject_legacy_entry(vault, legacy_ref, encrypt_secret(vault._dek, "legacy-secret", legacy_ref))
 
-    assert vault.normalize_ref("team/bitbucket:token") == legacy_ref
+    assert vault.normalize_ref(name) == legacy_ref
     assert vault.resolve_secret(legacy_ref) == "legacy-secret"
     vault.upsert_secret(legacy_ref, "rotated")
     assert vault.resolve_secret(legacy_ref) == "rotated"

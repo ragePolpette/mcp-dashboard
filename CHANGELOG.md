@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Tests
+
+- CI runs the Python and frontend tests on Windows too.
+
 ### Added
 
 - Exodia as a managed service (`exodia`, port 8786, `node src/cli.js serve --config <file>`), with one option, the configuration file. Its admin key is generated per dashboard process and passed as `EXODIA_ADMIN_TOKEN` after the user options, like the LLM Memory and Jenkins ones; it is sent only to loopback, without environment proxies or redirects.
