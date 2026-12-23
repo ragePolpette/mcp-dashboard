@@ -222,7 +222,7 @@ def test_other_lines_fall_through():
 
 @pytest.mark.parametrize("event,status", [
     ("exodia.cycle.failed", "alert"), ("exodia.runtime.error", "alert"), ("exodia.budget.exhausted", "warn"),
-    ("exodia.pr.needs_human", "warn"), ("exodia.memory.degraded", "warn"), ("exodia.cycle.completed", "ok"),
+    ("exodia.pr.needs_human", "warn"), ("exodia.memory.degraded", "warn"), ("exodia.ticket.deferred", "warn"), ("exodia.cycle.completed", "ok"),
 ])
 def test_alerts(event, status):
     now = datetime.now(UTC)

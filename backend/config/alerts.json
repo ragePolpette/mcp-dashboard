@@ -114,6 +114,17 @@
         "message": "Exodia ha raggiunto il limite di spesa del ciclo nelle ultime 24 ore: i ticket rimasti sono rimandati."
       },
       {
+        "id": "exodia.ticket_deferred.warn",
+        "name": "Ticket di Exodia rimandati",
+        "kind": "event_count_threshold",
+        "event": "exodia.ticket.deferred",
+        "window_minutes": 60,
+        "op": ">=",
+        "threshold": 1,
+        "severity": "warn",
+        "message": "Exodia ha rimandato un ticket nell'ultima ora perché un server che le serve non è utilizzabile. Se nel log c'è MCP_SIGN_IN_REQUIRED, controlla email e token Atlassian nelle opzioni."
+      },
+      {
         "id": "exodia.memory_degraded.warn",
         "name": "Memoria di Exodia degradata",
         "kind": "event_count_threshold",

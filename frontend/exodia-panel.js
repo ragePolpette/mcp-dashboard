@@ -25,6 +25,7 @@ const EXODIA_STATUS = {
   resolved: ["risolto", "ok"],
   blocked: ["bloccato", "warn"],
   deferred_budget: ["rimandato (budget)", "warn"],
+  deferred_unavailable: ["rimandato (server non disponibile)", "warn"],
   needs_human: ["serve una persona", "warn"],
   pr_opened: ["PR aperta", "info"],
   in_review: ["in revisione", "info"],

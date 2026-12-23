@@ -179,6 +179,12 @@ test('durations carry the rounding into the next unit', () => {
     ['0 s', '59 s', '1 min 0 s', '2 min 0 s', '5 min 30 s', '1 h 0 min', '1 h 30 min']);
 });
 
+test('a ticket put off because a server is not available reads as such', async () => {
+  const c = panel({items: [{...ITEM, status: 'deferred_unavailable'}]});
+  await c.refreshExodiaPanel('exodia');
+  assert.match(c.el('exodiaItemsBody').textContent, /rimandato \(server non disponibile\)/);
+});
+
 test('empty, stopped and failing Exodia each say what is going on', async () => {
   const empty = panel({status: {...STATUS, lastCycle: null, nextCycleAt: null, memory: null, budget: {maxUsdPerRun: 0, spentTodayUsd: 0, spentTotalUsd: 0}}});
   await empty.refreshExodiaPanel('exodia');
