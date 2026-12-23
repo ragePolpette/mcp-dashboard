@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+### Tests
+
+- CI runs the Python and frontend tests on Windows too.
+
+### Added
+
+- Exodia as a managed service (`exodia`, port 8786, `node src/cli.js serve --config <file>`), with its configuration file as the main option. The Atlassian email and API token are optional; the token comes from a `vault://` reference and is passed only to the Exodia process. Its admin key is generated per dashboard process and passed as `EXODIA_ADMIN_TOKEN` after the user options, like the LLM Memory and Jenkins ones; it is sent only to loopback, without environment proxies or redirects.
+- Exodia panel: mode (dry-run or real), state, pull request queue, approvals waiting, spend, memory use, tickets with pull request links (http and https only) and last cycles; **Pausa**, **Riprendi**, **Esegui ciclo** (with confirmation outside dry-run). The service card shows mode and state. API: `GET /api/services/{id}/exodia-admin/{status,items,runs}`, `POST /api/services/{id}/exodia-admin/{pause,resume,cycle}`.
+- Exodia can be switched off from the dashboard without leaving work behind: **Spegni Exodia** / **Accendi** in the panel and on the card, with the states "in arresto" and "spenta" and a confirmation when a cycle is running or the mode is real. Stop, Restart, kill-all and hiding the service first call `POST /admin/shutdown` and wait for the process to end (30 s); the kill is the fallback, at once when the key is rejected or the port does not answer. The result has `graceful` and `graceful_reason` (`incomplete` when Exodia ended with an exit code other than 0, because the running cycle did not end within its own limit), the status has `stopping`. Starts are refused while it stops, kill-all stops Exodia before the MCP servers, and a pid file that points to another program is ignored instead of killing that program.
+- `exodia_event` log parser and alerts for failed cycles, AI runtime errors, pull requests that need a person, exhausted budget, degraded memory and tickets put off because a server is not available.
+- `services.json`: `${NAME}` arguments in `start_command` take the value of a service environment variable; `shutdown_timeout_sec` (default 5) sets how long Stop waits.
+
+### Fixed
+
+- Stop waits for the process to end, not only for its port to close, and keeps the pid file until then. On Linux and macOS a service that has not ended after `shutdown_timeout_sec` (for example a server that waits for its open connections) gets SIGKILL together with its children, so Stop ends it and Restart starts the new one; on Windows `taskkill /F` already did this. Restart fails with `still_running` only when the old process cannot be ended; before, it could report the old process as restarted.
+- A pid file whose number now belongs to another program is ignored for every service: Stop no longer kills that program and the service is not shown as running.
+- On Windows the check that a service process is alive no longer uses `os.kill(pid, 0)`, which is a Ctrl+C event there.
+- Exodia panel: **Pausa** during a cycle shows "In pausa dopo questo ciclo" and can be undone with **Riprendi** before the cycle ends (needs an Exodia that reports `paused` in `/health` and `/admin/status`; with an older one **Riprendi** stays available during the cycle). The confirmation of **Spegni**, Restart and kill-all asks Exodia for its state at that moment instead of using the last refresh, and says when the ticket in progress is taken up again: at the next start, after **Riprendi** if Exodia is paused, or with the first planned cycle after a forced end.
+- Exodia errors are in Italian: a refused action no longer shows the English message of Exodia.
+- Exodia durations no longer read "1 min 60 s".
+- Cards showed every service as stopped for the first refresh interval after a page load.
+- Log table: long event names no longer run over the channel column.
+
 ### Removed
 
 - LLM Context, deprecated: its service entry, log rules, the `rag` service kind, the retrieval counters and trend (`context_retrieved_today`, `context_retrieval_series`) and the Write/Ingest health label. Options saved for it in `runtime/service_options.json` are ignored; a `vault://` secret created for its DSN stays in the vault until you delete it.

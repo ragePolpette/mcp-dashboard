@@ -303,8 +303,50 @@ def _apply_llm_memory_event_parser(line: str, entry: ParsedLogEntry) -> bool:
     return False
 
 
+_EXODIA_EVENT_PREFIX = "exodia."
+
+
+def _exodia_message_parts(payload: dict[str, Any]) -> list[str]:
+    parts = [str(payload[key]) for key in ("ticketKey", "status", "reasonCode") if payload.get(key)]
+    duration = payload.get("durationMs")
+    if isinstance(duration, (int, float)) and not isinstance(duration, bool):
+        parts.append(f"{duration / 1000:.1f} s")
+    cost = payload.get("costUsd")
+    if isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost > 0:
+        parts.append(f"{cost:.2f} USD")
+    return parts
+
+
+def _apply_exodia_event_parser(line: str, entry: ParsedLogEntry) -> bool:
+    """Exodia `serve` JSON lines: one `exodia.*` event per line, keys and numbers only, no ticket text."""
+
+    text = line.strip()
+    if not text.startswith("{") or '"exodia.' not in text:
+        return False
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError:
+        return False
+    if not isinstance(payload, dict):
+        return False
+    event = payload.get("event")
+    if not isinstance(event, str) or not event.startswith(_EXODIA_EVENT_PREFIX):
+        return False
+
+    entry.raw = line
+    entry.event = event
+    entry.timestamp = str(payload.get("ts") or "") or entry.timestamp
+    entry.level = _normalize_level(str(payload.get("level") or "INFO"))
+    entry.logger = "exodia"
+    entry.fields.update({k: v for k, v in payload.items() if k not in {"ts", "level", "event"}})
+    entry.message = " · ".join(_exodia_message_parts(payload)) or event.removeprefix(_EXODIA_EVENT_PREFIX)
+    entry.tags.append("exodia")
+    return True
+
+
 _PARSER_MAP: dict[str, Any] = {
     "llm_memory_event": _apply_llm_memory_event_parser,
+    "exodia_event": _apply_exodia_event_parser,
     "json": _apply_json_parser,
     "python": _apply_python_parser,
     "uvicorn_access": _apply_uvicorn_access_parser,

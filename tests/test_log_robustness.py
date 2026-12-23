@@ -61,7 +61,7 @@ def test_prune_rewrites_in_place_while_a_child_keeps_appending(tmp_path):
 
 def test_prune_streams_the_file_instead_of_loading_it(tmp_path, monkeypatch):
     log_path = tmp_path / "db.log"
-    log_path.write_text(f"{OLD_LINE}\n{NEW_LINE}\n", encoding="utf-8")
+    log_path.write_bytes(f"{OLD_LINE}\n{NEW_LINE}\n".encode())
     pipeline = _pipeline(tmp_path)
 
     def forbidden(*_args, **_kwargs):

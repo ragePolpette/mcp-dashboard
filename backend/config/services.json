@@ -603,6 +603,111 @@
           ]
         }
       ]
+    },
+    {
+      "id": "exodia",
+      "name": "Exodia",
+      "kind": "ops",
+      "group": "runtime",
+      "capabilities": [
+        "logs",
+        "alerts",
+        "runtime_options",
+        "health_details",
+        "exodia_admin"
+      ],
+      "parser_chain": [
+        "exodia_event",
+        "json",
+        "node_deprecation"
+      ],
+      "rule_sets": [
+        "exodia"
+      ],
+      "control": {
+        "workdir": "../../../Exodia",
+        "start_command": [
+          "node",
+          "src/cli.js",
+          "serve",
+          "--config",
+          "${EXODIA_CONFIG}"
+        ],
+        "host": "127.0.0.1",
+        "port": 8786,
+        "health_url": "http://127.0.0.1:8786/health",
+        "startup_timeout_sec": 20,
+        "shutdown_timeout_sec": 30,
+        "pid_file": "../../runtime/pids/exodia.pid",
+        "stdout_log": "../../../tools/_dev_runtime_logs/exodia.out.log",
+        "stderr_log": "../../../tools/_dev_runtime_logs/exodia.err.log",
+        "options": [
+          {
+            "id": "exodia_config",
+            "label": "File di configurazione",
+            "type": "string",
+            "env_var": "EXODIA_CONFIG",
+            "description": "Configurazione usata da Exodia, assoluta o relativa alla cartella di Exodia. Qui si decide anche se Exodia lavora in dry-run o in reale.",
+            "secret": false,
+            "required": true,
+            "default": "config/local/harness.local.json"
+          },
+          {
+            "id": "atlassian_email",
+            "label": "Email Atlassian",
+            "type": "string",
+            "env_var": "ATLASSIAN_EMAIL",
+            "description": "Email dell'account che possiede il token API Atlassian. Serve solo se Exodia accede al server MCP ufficiale di Atlassian con un token; lasciala vuota con il login dal browser.",
+            "secret": false,
+            "required": false,
+            "default": ""
+          },
+          {
+            "id": "atlassian_api_token",
+            "label": "Token API Atlassian",
+            "type": "string",
+            "env_var": "ATLASSIAN_API_TOKEN",
+            "description": "Token API Atlassian per Jira e Bitbucket, con gli ambiti agent-interface. Usa un riferimento del vault (per esempio vault://atlassian.exodia).",
+            "secret": true,
+            "required": false,
+            "default": ""
+          }
+        ]
+      },
+      "log_sources": [
+        {
+          "path": "../../../../deploy-runtime/tools/_runtime_logs/exodia.err.log",
+          "channel": "stderr",
+          "tags": [
+            "runtime",
+            "deploy-runtime"
+          ]
+        },
+        {
+          "path": "../../../../deploy-runtime/tools/_runtime_logs/exodia.out.log",
+          "channel": "stdout",
+          "tags": [
+            "runtime",
+            "deploy-runtime"
+          ]
+        },
+        {
+          "path": "../../../tools/_dev_runtime_logs/exodia.err.log",
+          "channel": "stderr",
+          "tags": [
+            "dev",
+            "yetzirah"
+          ]
+        },
+        {
+          "path": "../../../tools/_dev_runtime_logs/exodia.out.log",
+          "channel": "stdout",
+          "tags": [
+            "dev",
+            "yetzirah"
+          ]
+        }
+      ]
     }
   ]
 }

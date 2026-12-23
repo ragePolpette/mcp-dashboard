@@ -68,6 +68,74 @@
         "message": "Il provider di embedding non risponde: la recall usa solo la ricerca testuale."
       }
     ],
+    "exodia": [
+      {
+        "id": "exodia.cycle_failed.alert",
+        "name": "Ciclo Exodia fallito",
+        "kind": "event_count_threshold",
+        "event": "exodia.cycle.failed",
+        "window_minutes": 60,
+        "op": ">=",
+        "threshold": 1,
+        "severity": "alert",
+        "message": "Un ciclo di Exodia è terminato con un errore nell'ultima ora: controlla i log e gli ultimi cicli."
+      },
+      {
+        "id": "exodia.runtime_error.alert",
+        "name": "Errore del runtime di Exodia",
+        "kind": "event_count_threshold",
+        "event": "exodia.runtime.error",
+        "window_minutes": 60,
+        "op": ">=",
+        "threshold": 1,
+        "severity": "alert",
+        "message": "Una chiamata al runtime AI di Exodia è fallita nell'ultima ora (accesso, timeout, limiti o budget)."
+      },
+      {
+        "id": "exodia.needs_human.warn",
+        "name": "Pull request da seguire a mano",
+        "kind": "event_count_threshold",
+        "event": "exodia.pr.needs_human",
+        "window_minutes": 1440,
+        "op": ">=",
+        "threshold": 1,
+        "severity": "warn",
+        "message": "Exodia ha esaurito i tentativi su una pull request nelle ultime 24 ore: serve una persona."
+      },
+      {
+        "id": "exodia.budget_exhausted.warn",
+        "name": "Budget di Exodia esaurito",
+        "kind": "event_count_threshold",
+        "event": "exodia.budget.exhausted",
+        "window_minutes": 1440,
+        "op": ">=",
+        "threshold": 1,
+        "severity": "warn",
+        "message": "Exodia ha raggiunto il limite di spesa del ciclo nelle ultime 24 ore: i ticket rimasti sono rimandati."
+      },
+      {
+        "id": "exodia.ticket_deferred.warn",
+        "name": "Ticket di Exodia rimandati",
+        "kind": "event_count_threshold",
+        "event": "exodia.ticket.deferred",
+        "window_minutes": 60,
+        "op": ">=",
+        "threshold": 1,
+        "severity": "warn",
+        "message": "Exodia ha rimandato un ticket nell'ultima ora perché un server che le serve non è utilizzabile. Se nel log c'è MCP_SIGN_IN_REQUIRED, controlla email e token Atlassian nelle opzioni."
+      },
+      {
+        "id": "exodia.memory_degraded.warn",
+        "name": "Memoria di Exodia degradata",
+        "kind": "event_count_threshold",
+        "event": "exodia.memory.degraded",
+        "window_minutes": 60,
+        "op": ">=",
+        "threshold": 1,
+        "severity": "warn",
+        "message": "Exodia non riesce a usare LLM Memory: lavora senza le conoscenze passate."
+      }
+    ],
     "llm-bitbucket-mcp": [
       {
         "id": "bb.auth_error.alert",

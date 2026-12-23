@@ -81,6 +81,8 @@ const tabOptionsBtn = document.getElementById("tabOptionsBtn");
 const tabLogsBtn = document.getElementById("tabLogsBtn");
 const tabInspectorBtn = document.getElementById("tabInspectorBtn");
 const tabMemoryBtn = document.getElementById("tabMemoryBtn");
+const tabExodiaBtn = document.getElementById("tabExodiaBtn");
+const advancedExodiaView = document.getElementById("advancedExodiaView");
 const advancedOptionsView = document.getElementById("advancedOptionsView");
 const advancedLogsView = document.getElementById("advancedLogsView");
 const advancedInspectorView = document.getElementById("advancedInspectorView");
@@ -330,6 +332,10 @@ function supportsMemoryAdmin(serviceOrId) {
   return hasCapability(serviceOrId, "memory_admin");
 }
 
+function supportsExodiaAdmin(serviceOrId) {
+  return hasCapability(serviceOrId, "exodia_admin");
+}
+
 function getServiceState(serviceId) {
   if (!stateByService.has(serviceId)) {
     stateByService.set(serviceId, {
@@ -437,6 +443,9 @@ function effectiveRuntimeState(runtime, uiState = null) {
   }
   if (!runtime.running) {
     return "stopped";
+  }
+  if (runtime.stopping) {
+    return "stopping"; // asked from another tab, or by kill-all
   }
   if (runtime.health_ok === false) {
     return "unhealthy";
@@ -690,6 +699,9 @@ function pickDefaultAdvancedTab(service, runtime) {
   if (supportsMemoryAdmin(service)) {
     return "memory";
   }
+  if (supportsExodiaAdmin(service)) {
+    return "exodia";
+  }
   return "logs";
 }
 
@@ -739,6 +751,7 @@ function setAdvancedTab(tabName) {
   if (tabName === "db-targets" && advancedServiceId !== "llm-sql-db-mcp") tabName = "options";
   if (tabName === "repositories" && advancedServiceId !== "llm-bitbucket-mcp") tabName = "options";
   if (tabName === "jenkins-demos" && advancedServiceId !== "llm-jenkins-mcp") tabName = "options";
+  if (tabName === "exodia" && !supportsExodiaAdmin(advancedServiceId)) tabName = "options";
   if (tabName !== "db-targets") {
     const password = document.getElementById("sqlPassword");
     if (password) password.value = "";
@@ -749,6 +762,7 @@ function setAdvancedTab(tabName) {
     { name: "db-targets", button: tabDbTargetsBtn, view: advancedDbTargetsView, enabled: advancedServiceId === "llm-sql-db-mcp" },
     { name: "repositories", button: tabRepositoriesBtn, view: advancedRepositoriesView, enabled: advancedServiceId === "llm-bitbucket-mcp" },
     { name: "jenkins-demos", button: tabJenkinsDemosBtn, view: advancedJenkinsDemosView, enabled: advancedServiceId === "llm-jenkins-mcp" },
+    { name: "exodia", button: tabExodiaBtn, view: advancedExodiaView, enabled: supportsExodiaAdmin(advancedServiceId) },
     { name: "logs", button: tabLogsBtn, view: advancedLogsView, enabled: true },
     {
       name: "inspector",
@@ -1441,7 +1455,7 @@ function optionGroupDefinitions(serviceId) {
       id: "credentials",
       title: "Credenziali e segreti",
       description: "Token, chiavi e connessioni. Meglio dal vault: restano cifrati e sopravvivono ai riavvii.",
-      match: opt => Boolean(opt.secret) || /(connection|secret|token|vault|password)/i.test(opt.id)
+      match: opt => Boolean(opt.secret) || /(connection|secret|token|vault|password|email)/i.test(opt.id)
     }
   ];
   if (isSqlMcpService(serviceId)) {
@@ -2846,6 +2860,9 @@ function scheduleAutoRefresh() {
           if (supportsAlerts(service)) {
             renderAlertsForAdvanced(service.id);
           }
+          if (supportsExodiaAdmin(service) && advancedActiveTab === "exodia") {
+            refreshExodiaPanel(service.id);
+          }
         } else {
           stopAdvancedStream();
           advancedServiceId = null;
@@ -2857,12 +2874,14 @@ function scheduleAutoRefresh() {
 }
 
 async function killEmAll() {
-  if (!window.confirm("Questo fermerà tutti gli MCP e la dashboard. Continuare?")) {
+  killAllBtn.disabled = true;
+  if (!window.confirm(`Questo fermerà tutti gli MCP e la dashboard.${await exodiaKillAllWarning()} Continuare?`)) {
+    killAllBtn.disabled = false;
     return;
   }
-  killAllBtn.disabled = true;
   refreshAllBtn.disabled = true;
   stopAdvancedStream();
+  showNotice("Arresto di tutti i servizi in corso: può richiedere qualche decina di secondi.", { kind: "info" });
   try {
     await apiJson("/api/control/kill-all", { method: "POST" });
     dashboardPidText.textContent = `PID: ${dashboardStatus.pid || "n/d"} | arresto in corso`;
@@ -2930,6 +2949,10 @@ function renderCards() {
     lineOne.textContent = `${endpoint} | ${pidLabel}`;
     const lineTwo = document.createElement("div");
     lineTwo.textContent = `Health: ${healthLabel(runtime)} | Opzioni: ${optsCount}`;
+    const exodiaLine = supportsExodiaAdmin(service) ? exodiaCardLine(service.id) : null;
+    if (exodiaLine) {
+      meta.appendChild(exodiaLine);
+    }
     meta.appendChild(lineOne);
     meta.appendChild(lineTwo);
     if (runtime.last_error && runtime.last_error !== "status_not_loaded") {
@@ -2961,15 +2984,17 @@ function renderCards() {
     controls.className = "widget-actions";
 
     const isRunning = Boolean(runtime.running);
+    const isStopping = effectiveRuntimeState(runtime, state) === "stopping";
     const toggleBtn = document.createElement("button");
-    toggleBtn.textContent = isRunning ? "Stop" : "Start";
+    const toggleLabels = supportsExodiaAdmin(service) ? ["Spegni", "Accendi"] : ["Stop", "Start"];
+    toggleBtn.textContent = toggleLabels[isRunning ? 0 : 1];
     toggleBtn.className = isRunning ? "btn-warn" : "btn-ok";
-    toggleBtn.disabled = state.actionBusy || !runtime.control_available;
+    toggleBtn.disabled = state.actionBusy || isStopping || !runtime.control_available;
     toggleBtn.addEventListener("click", () => controlAction(service.id, isRunning ? "stop" : "start"));
 
     const restartBtn = document.createElement("button");
     restartBtn.textContent = "Restart";
-    restartBtn.disabled = state.actionBusy || !runtime.control_available || !isRunning;
+    restartBtn.disabled = state.actionBusy || isStopping || !runtime.control_available || !isRunning;
     restartBtn.addEventListener("click", () => controlAction(service.id, "restart"));
 
     const advancedBtn = document.createElement("button");
@@ -4170,13 +4195,22 @@ async function controlAction(serviceId, action) {
   const service = services.find(item => item.id === serviceId);
   const serviceName = service?.name || serviceId;
   const actionLabel = controlActionLabel(action);
+  if (!await confirmExodiaInterruption(serviceId, action)) {
+    return;
+  }
   state.actionBusy = true;
   state.pendingAction = action;
   renderCards();
+  const isExodia = supportsExodiaAdmin(serviceId);
+  if (isExodia && advancedServiceId === serviceId) {
+    renderAdvancedMeta(service);
+    renderExodiaForAdvanced(serviceId);
+  }
   try {
     const payload = await apiJson(`/api/services/${serviceId}/${action}`, { method: "POST" });
     if (payload && payload.ok === false) {
       const detail =
+        (isExodia ? exodiaControlFailure(payload) : "") ||
         payload?.status?.last_error ||
         payload?.start?.status?.last_error ||
         payload?.result ||
@@ -4184,7 +4218,12 @@ async function controlAction(serviceId, action) {
       throw new Error(detail);
     }
     const done = { start: "avviato", stop: "fermato", restart: "riavviato" }[action] || "aggiornato";
-    showNotice(`${serviceName} ${done}.`, { kind: "success", timeoutMs: 4000 });
+    if (isExodia) {
+      const notice = exodiaControlNotice(action, payload);
+      showNotice(notice.message, notice.options);
+    } else {
+      showNotice(`${serviceName} ${done}.`, { kind: "success", timeoutMs: 4000 });
+    }
   } catch (error) {
     console.error(`Control action failed (${serviceId}:${action})`, error);
     const runtime = getRuntimeStatus(serviceId);
@@ -4396,6 +4435,10 @@ async function openAdvanced(serviceId) {
   ]);
 
   if (serviceId === "llm-sql-db-mcp") await loadDbTargets();
+  if (supportsExodiaAdmin(service)) {
+    setExodiaFlash("");
+    await refreshExodiaPanel(serviceId);
+  }
   advancedTitle.textContent = `Dettaglio: ${service.name}`;
   renderAdvancedMeta(service);
   renderAdvancedInspectorTitles(service);
@@ -4479,6 +4522,9 @@ async function reloadAdvanced() {
   ]);
 
   const service = services.find(s => s.id === advancedServiceId);
+  if (supportsExodiaAdmin(service)) {
+    await refreshExodiaPanel(service.id);
+  }
   if (service) {
     rebuildSourceFilterOptions(service);
     if (advancedFilters.source) {
@@ -4704,6 +4750,7 @@ async function boot() {
 
   try {
     await refreshDashboardOverview({ tail: Math.max(currentRecentRowsLimit() * 8, 2000), recentCount: 1 });
+    renderCards();
   } catch (err) {
     console.warn("Dashboard overview bootstrap failed:", err);
   }

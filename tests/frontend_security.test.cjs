@@ -7,6 +7,7 @@ const path = require('node:path');
 const frontendDir = path.join(__dirname, '../frontend');
 const source = fs.readFileSync(path.join(frontendDir, 'app.js'), 'utf8');
 const sqlSource = fs.readFileSync(path.join(frontendDir, 'sql-connections.js'), 'utf8');
+const exodiaSource = fs.readFileSync(path.join(frontendDir, 'exodia-panel.js'), 'utf8');
 const html = fs.readFileSync(path.join(frontendDir, 'index.html'), 'utf8');
 const PAYLOAD = '<img src=x onerror="globalThis.pwned=1">';
 
@@ -179,8 +180,8 @@ test('every network call goes through the shared request helpers', () => {
     const owner = [...before.matchAll(/\n(?:async )?function ([A-Za-z0-9_]+)\(/g)].pop()[1];
     assert.ok(allowed.has(owner), `fetch() used directly in ${owner}`);
   }
-  assert.equal(/\bfetch\(/.test(sqlSource), false);
-  assert.equal(/XMLHttpRequest/.test(source + sqlSource), false);
+  assert.equal(/\bfetch\(/.test(sqlSource + exodiaSource), false);
+  assert.equal(/XMLHttpRequest/.test(source + sqlSource + exodiaSource), false);
 });
 
 test('all frontend scripts are cache-busted', () => {

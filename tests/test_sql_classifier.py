@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import time
@@ -36,7 +37,11 @@ def _runner(tmp: str, *, catalog: bool = True) -> SqlClassifierRunner:
     (workdir / "src" / "cli").mkdir(parents=True)
     (workdir / "src" / "cli" / "anon-catalog.js").write_text(FAKE_CLI, encoding="utf-8")
     control = SimpleNamespace(start_command=[sys.executable], workdir=workdir)
-    env = {"PATH": "", "ANON_CATALOG_PATH": str(Path(tmp) / "c.json")} if catalog else {"PATH": ""}
+    env = {"PATH": ""}
+    if "SYSTEMROOT" in os.environ:
+        env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]  # Python does not start without it on Windows
+    if catalog:
+        env["ANON_CATALOG_PATH"] = str(Path(tmp) / "c.json")
     return SqlClassifierRunner(Path(tmp) / "state", lambda: (control, env))
 
 

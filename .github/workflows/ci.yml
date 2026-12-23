@@ -6,8 +6,12 @@ on:
   pull_request:
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  platforms:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -24,3 +28,13 @@ jobs:
         run: python -m pytest -q
       - name: Frontend tests
         run: npm test
+
+  # The protected branch requires a check with this name. It is green only when every system is.
+  test:
+    if: always()
+    needs: platforms
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.platforms.result }}

@@ -1153,7 +1153,8 @@ tbody td {
 
 .log-pane th:nth-child(3),
 .log-pane td:nth-child(3) {
-  width: 112px;
+  width: 160px;
+  overflow-wrap: anywhere;
 }
 
 .log-pane th:nth-child(4),
@@ -1579,6 +1580,10 @@ tbody td {
   background: rgba(18, 48, 38, 0.97);
 }
 
+.global-notice.global-notice-warn {
+  border-color: rgba(255, 181, 71, 0.7);
+}
+
 .global-notice-text {
   line-height: 1.4;
   white-space: pre-line;
@@ -1633,4 +1638,281 @@ tbody td {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
+}
+
+/* Exodia panel (2026-12-22): colours from the theme variables, every state also has a text label */
+.exodia-chip {
+  --tone: 159, 177, 198;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border: 1px solid rgba(var(--tone), 0.55);
+  border-radius: 999px;
+  background: rgba(var(--tone), 0.12);
+  color: var(--text);
+  font-size: 0.76rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.exodia-chip-ok { --tone: 61, 255, 162; }
+.exodia-chip-info,
+.exodia-chip-dry { --tone: 43, 228, 255; }
+.exodia-chip-warn { --tone: 255, 181, 71; }
+.exodia-chip-error { --tone: 255, 92, 122; }
+.exodia-chip-real { --tone: 255, 79, 216; }
+
+.exodia-card-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.exodia-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 8px 0 0;
+  max-width: 90ch;
+  font-size: 0.88rem;
+}
+
+.exodia-summary.exodia-summary-error {
+  color: #ffc2cf;
+}
+
+.exodia-help {
+  margin: 10px 0;
+  font-size: 0.85rem;
+}
+
+/* Switching off is not one more action on the running agent: keep it apart from Pausa. */
+.exodia-power {
+  display: inline-flex;
+  gap: 8px;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+}
+
+/* Solid red: magenta (.btn-danger in the theme) already means "real mode" in this panel. */
+.exodia-power #exodiaStopBtn {
+  border-color: #ff5c7a;
+  background: #a3213c;
+  color: #fff;
+}
+
+.exodia-power #exodiaStopBtn:hover:not(:disabled) {
+  background: #c22b4a;
+  box-shadow: 0 0 16px rgba(255, 92, 122, 0.4);
+}
+
+/* Only the possible one of the two stands out. */
+.exodia-power button:disabled,
+.exodia-power #exodiaStopBtn:disabled {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+}
+
+.exodia-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-top: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 0.9rem;
+}
+
+.exodia-mode.hidden {
+  display: none;
+}
+
+.exodia-mode strong {
+  font-size: 1.02rem;
+}
+
+.exodia-mode-dry {
+  border-color: rgba(43, 228, 255, 0.45);
+  background: rgba(43, 228, 255, 0.07);
+}
+
+.exodia-mode-dry strong {
+  color: #8ff1ff;
+}
+
+.exodia-mode-real {
+  border: 2px solid var(--magenta, #ff4fd8);
+  background: rgba(255, 79, 216, 0.14);
+}
+
+.exodia-mode-real strong {
+  color: #ffd3f5;
+}
+
+.exodia-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.exodia-tiles:empty {
+  display: none;
+}
+
+.exodia-tile {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.exodia-tile-warn { border-color: rgba(255, 181, 71, 0.6); }
+.exodia-tile-error { border-color: rgba(255, 92, 122, 0.65); }
+
+.exodia-tile-label,
+.exodia-tile-detail,
+.exodia-note {
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.exodia-tile-value {
+  color: #ffffff;
+  font-size: 1.18rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.exodia-tile-warn .exodia-tile-value { color: var(--warn); }
+.exodia-tile-error .exodia-tile-value { color: #ffc2cf; }
+
+.exodia-table-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.exodia-pane {
+  max-height: 60vh;
+}
+
+.exodia-table {
+  font-size: 0.86rem;
+}
+
+.exodia-cell {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.exodia-key {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.exodia-branch {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.76rem;
+}
+
+.exodia-error {
+  color: #ffc2cf;
+}
+
+.exodia-link {
+  color: var(--accent);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+.exodia-items th:nth-child(1) { width: 25%; }
+.exodia-items th:nth-child(2) { width: 12%; }
+.exodia-items th:nth-child(3) { width: 22%; }
+.exodia-items th:nth-child(4) { width: 18%; }
+.exodia-items th:nth-child(5),
+.exodia-items th:nth-child(6) { width: 7%; }
+.exodia-runs th:nth-child(1) { width: 18%; }
+.exodia-runs th:nth-child(3) { width: 40%; }
+
+/* Narrow screens: each row becomes a block with its own labels instead of a table to scroll sideways. */
+@media (max-width: 860px) {
+  .exodia-pane {
+    max-height: none;
+  }
+
+  .exodia-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .exodia-table,
+  .exodia-table tbody,
+  .exodia-table tr,
+  .exodia-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .exodia-table tr {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .exodia-table tr:last-child {
+    border-bottom: none;
+  }
+
+  .exodia-table td {
+    padding: 5px 12px;
+    border-bottom: none;
+  }
+
+  .exodia-table td[data-label] {
+    display: grid;
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .exodia-table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 0.8rem;
+  }
+}
+
+@media (max-width: 560px) {
+  .exodia-power {
+    width: 100%;
+    padding: 10px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .exodia-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .exodia-tile {
+    padding: 10px 12px;
+  }
+
+  .exodia-tile-value {
+    font-size: 1rem;
+  }
 }

@@ -13,8 +13,8 @@ function element() {
   }, setAttribute(k,v) {this.attributes[k]=v;}};
 }
 function context(service) {
-  const ctx = {advancedServiceId:service, supportsInspector:()=>false, supportsMemoryAdmin:()=>false};
-  for (const name of ['tabOptionsBtn','advancedOptionsView','tabLogsBtn','advancedLogsView','tabInspectorBtn','advancedInspectorView','tabMemoryBtn','advancedMemoryView','tabDbTargetsBtn','advancedDbTargetsView','tabRepositoriesBtn','advancedRepositoriesView','tabJenkinsDemosBtn','advancedJenkinsDemosView','settingsServicesTabBtn','settingsDashboardTabBtn','settingsVaultTabBtn','settingsServicesView','settingsDashboardView','settingsVaultView']) ctx[name]=element();
+  const ctx = {advancedServiceId:service, supportsInspector:()=>false, supportsMemoryAdmin:()=>false, supportsExodiaAdmin:id=>id==='exodia'};
+  for (const name of ['tabOptionsBtn','advancedOptionsView','tabLogsBtn','advancedLogsView','tabInspectorBtn','advancedInspectorView','tabMemoryBtn','advancedMemoryView','tabDbTargetsBtn','advancedDbTargetsView','tabRepositoriesBtn','advancedRepositoriesView','tabJenkinsDemosBtn','advancedJenkinsDemosView','tabExodiaBtn','advancedExodiaView','settingsServicesTabBtn','settingsDashboardTabBtn','settingsVaultTabBtn','settingsServicesView','settingsDashboardView','settingsVaultView']) ctx[name]=element();
   ctx.password=element();ctx.document={getElementById:()=>ctx.password};
   vm.createContext(ctx);
   vm.runInContext(source.slice(source.indexOf('function setAdvancedTab('), source.indexOf('function toDisplayText(')),ctx);
@@ -62,5 +62,14 @@ test('Jenkins destinations tab opens only for the Jenkins service',()=>{
   c.advancedServiceId='llm-bitbucket-mcp';c.setAdvancedTab('jenkins-demos');
   assert.equal(c.advancedJenkinsDemosView.classList.contains('hidden'),true);
   assert.equal(c.tabJenkinsDemosBtn.classList.contains('hidden'),true);
+  assert.equal(c.advancedOptionsView.classList.contains('hidden'),false);
+});
+test('Exodia tab opens only for a service with the Exodia admin surface',()=>{
+  const c=context('exodia');c.setAdvancedTab('exodia');
+  assert.equal(c.advancedExodiaView.classList.contains('hidden'),false);
+  assert.equal(c.tabExodiaBtn.attributes['aria-selected'],'true');
+  c.advancedServiceId='llm-memory';c.setAdvancedTab('exodia');
+  assert.equal(c.advancedExodiaView.classList.contains('hidden'),true);
+  assert.equal(c.tabExodiaBtn.classList.contains('hidden'),true);
   assert.equal(c.advancedOptionsView.classList.contains('hidden'),false);
 });

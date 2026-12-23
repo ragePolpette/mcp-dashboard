@@ -25,6 +25,7 @@
       }
     ],
     "llm-memory": [],
+    "exodia": [],
     "llm-db-dev-mcp": [
       {
         "contains": "\"event\":\"db.query.executed\"",
